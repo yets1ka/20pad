@@ -168,6 +168,7 @@ input[type=number]{-webkit-user-select:text;user-select:text}
 .dtab{flex:1;min-height:40px;font-size:14px;background:#1d1d24}
 .dtab.on{background:var(--acc);color:#001a14;border-color:var(--acc)}
 .tab.on,.dtab.on{background:#FE439D;color:#fff;border-color:#FE439D;font-weight:bold}
+.btn-pb{background:#a8d8ff;color:#0d2a40;border:0;font-weight:bold;min-height:46px;min-width:130px}
 #err{display:none;position:fixed;left:8px;right:8px;bottom:150px;background:#400014;border:1px solid var(--hot);border-radius:8px;padding:10px;color:#fff;font-size:12px;z-index:9;-webkit-user-select:text;user-select:text}
 </style>
 </head>
@@ -186,7 +187,7 @@ input[type=number]{-webkit-user-select:text;user-select:text}
   <div class="grp"><label>Now playing</label><span class="lcd" id="pos">stopped</span></div>
 </div>
 
-<div id="pageI"><div class="add"><button id="addInst" class="play">+ Instrument</button></div>
+<div id="pageI"><div class="add"><button id="addInst" class="btn-pb">+ Instrument</button></div>
 <div id="rack"></div>
 <div class="mach"><div class="mh"><b class="mt">Keyboard</b><span class="dim">plays</span><select id="kbTarget"></select><button class="sm" id="octDn">− Oct</button><span class="lcd" id="octLbl" style="min-width:56px;padding:6px">C3</span><button class="sm" id="octUp">Oct +</button></div><div id="keys"></div></div></div><div id="pageM" style="display:none"><div id="mixer"></div></div><div id="pageF" style="display:none"><div id="fxpage"></div></div>
 <div id="dock"><div class="dtabs"><button id="dtI" class="dtab on">Instruments</button><button id="dtM" class="dtab">Mixer</button><button id="dtF" class="dtab">FX</button></div><div class="nav"><button id="vPrev" class="sm">◀</button><span id="navLbl"></span><button id="vNext" class="sm">▶</button></div><div id="lights"></div><div id="posD"></div><div class="tp"><button id="bPlay" class="tb" title="Play">▶</button><button id="bPause" class="tb" title="Pause">❚❚</button><button id="bStop" class="tb" title="Stop">■</button><button id="bRep" class="tb" title="Repeat">⟲</button><button id="bRec" class="tb" disabled title="Rec MIDI: coming soon">●</button></div><div class="hist"><button id="undo" disabled>↶ Undo</button><button id="redo" disabled>Redo ↷</button></div></div>
@@ -197,7 +198,7 @@ input[type=number]{-webkit-user-select:text;user-select:text}
 /* ZOundPad n0u
    Engine: lookahead scheduler (audio clock), per-machine channel strip -> master -> compressor.
    Drum voices are synthesized here (no samples, no third-party code). */
-const VERSION = 'v1.25';
+const VERSION = 'v1.27';
 const $ = s => document.querySelector(s);
 function showErr(m){ const b = $('#err'); b.textContent = '⚠ ' + m; b.style.display = 'block'; }
 window.addEventListener('error', e => showErr(e.message + ' (line ' + (e.lineno||'?') + ')'));
@@ -597,7 +598,12 @@ const PRE = {
   pad: { name:'Pad',  wave:'sawtooth', det:14, cut:1500, a:0.45,  d:0.6,  sus:0.85, r:1.1, fe:0,   len:8, sub:0, center:60 },
   keys:{ name:'E-Piano', wave:'square',   det:3,  cut:2400, a:0.004, d:0.35, sus:0.3,  r:0.3, fe:1.2, len:2, sub:0, center:60 },
   nesp:{ name:'NES Pulse',    wave:'pulse25', det:0, cut:9000, a:0.001, d:0.12, sus:0.75, r:0.04, fe:0, len:1, sub:0, center:66 },
-  stab:{ name:'Chord Play', wave:'sawtooth', det:8, cut:2600, a:0.003, d:0.18, sus:0.22, r:0.12, fe:2.2, len:1, sub:0, center:60 }
+  stab:{ name:'Chord Play', wave:'sawtooth', det:8, cut:2600, a:0.003, d:0.18, sus:0.22, r:0.12, fe:2.2, len:1, sub:0, center:60 },
+  gtr1:{ name:'E-Guitar Normal', wave:'sawtooth', det:0, cut:9000, a:0.002, d:0.3, sus:1, r:0.3, fe:0, len:4, sub:0, center:52, gtr:{ id:'n', br:0.5, damp:0.997, sat:0, hp:40, pk:null } },
+  gtr2:{ name:'E-Guitar Warm', wave:'sawtooth', det:0, cut:4500, a:0.002, d:0.3, sus:1, r:0.3, fe:0, len:4, sub:0, center:52, gtr:{ id:'w', br:0.25, damp:0.997, sat:1.6, hp:40, pk:null } },
+  gtr3:{ name:'E-Guitar Clean Amp', wave:'sawtooth', det:0, cut:7000, a:0.002, d:0.3, sus:1, r:0.3, fe:0, len:4, sub:0, center:52, gtr:{ id:'c', br:0.55, damp:0.997, sat:0, hp:80, pk:[3000,3,1] } },
+  gtr4:{ name:'E-Guitar Jazz', wave:'sawtooth', det:0, cut:2500, a:0.003, d:0.3, sus:1, r:0.35, fe:0, len:4, sub:0, center:52, gtr:{ id:'j', br:0.15, damp:0.998, sat:0, hp:50, pk:null } },
+  gtr5:{ name:'E-Guitar Twang', wave:'sawtooth', det:0, cut:9000, a:0.002, d:0.3, sus:1, r:0.25, fe:0, len:4, sub:0, center:52, gtr:{ id:'t', br:0.8, damp:0.996, sat:0, hp:120, pk:[2500,5,1.2] } }
 };
 const PLO = 24, PHI = 72, NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const noteName = p => NAMES[p%12] + (Math.floor(p/12)-1);
@@ -608,6 +614,7 @@ function addSynth(pk){
   return y;
 }
 function voiceOn(y,p,t,vel){
+  if (y.gtr) return gtrVoice(y,p,t,vel);
   ensureOut(y);
   const f = 440*Math.pow(2,(p-69)/12), g = gn(0), flt = mk('lowpass',y.cut,1.2), mix = gn(y.det ? 0.5 : 1), os = [], peak = 0.18*vel;
   const add = (type,fr,det) => { const o = ctx.createOscillator(), pw = periodicFor(type); if (pw) o.setPeriodicWave(pw); else o.type = type; o.frequency.value = fr; o.detune.value = det; if (y.kind === 'chord'){ const f = fxNodes(y); f.cs.connect(o.detune); f.lg.connect(o.detune); } o.start(t); o.connect(mix); os.push(o); };
@@ -691,7 +698,7 @@ function synthPanel(rack,y){
   const tg = h('button','sm vis',y.showRoll ? (y.kind === 'chord' ? 'Hide grid' : 'Hide roll') : (y.kind === 'chord' ? 'Show grid' : 'Show roll')); tg.onclick = () => { y.showRoll = !y.showRoll; render(); };
   const ps = document.createElement('select');
   Object.keys(PRE).forEach(k => { const o = h('option',null,PRE[k].name); o.value = k; ps.append(o); }); ps.value = y.preset;
-  ps.onchange = () => { const keep = y.len; Object.assign(y,PRE[ps.value],{ preset:ps.value }); if (y.kind === 'chord') y.len = keep; render(); };
+  ps.onchange = () => { const keep = y.len; Object.assign(y,PRE[ps.value],{ preset:ps.value }); if (!PRE[ps.value].gtr) y.gtr = null; if (y.kind === 'chord') y.len = keep; render(); };
   const ws = document.createElement('select');
   ['sawtooth','square','triangle','sine','pulse12','pulse25','pulse50','pulse75','nesTri','noise','noiseS'].forEach(w => { const o = h('option',null,w); o.value = w; ws.append(o); }); ws.value = y.wave; ws.onchange = () => { y.wave = ws.value; };
   const mute = h('button','sm' + (y.mute?' red':''),'Mute');
@@ -699,7 +706,7 @@ function synthPanel(rack,y){
   const clr = h('button','sm','Clear'); clr.onclick = () => { commit(); S.sections[S.view][y.id].length = 0; paintRoll(y); y.upd(); };
   const del = h('button','sm','Remove');
   del.onclick = () => { commit(); if (y.out) y.out.disconnect(); if (y.fd) y.fd.disconnect(); fxl(y).forEach(disposeFx); S.synths = S.synths.filter(x => x!==y); S.sections.forEach(sec => delete sec[y.id]); render(); };
-  hd.append(y.led,titleEl(y,y.kind === 'chord' ? 'Easy Chord #' + y.n : 'Synth #' + y.n + ' · ' + y.name),y.cnt,tg,ps,ws,mute,clr,del); box.append(hd);
+  hd.append(y.led,titleEl(y,y.pw ? 'Power Chord #' + y.n : y.kind === 'chord' ? 'Easy Chord #' + y.n : 'Synth #' + y.n + ' · ' + y.name),y.cnt,tg,ps,ws,mute,clr,del); box.append(hd);
   const sl = h('div','mh');
   const add = (lab,min,max,val,fn) => sl.append(h('span','dim',lab),range(min,max,val,fn));
   add('Cutoff',0,1,Math.log(y.cut/150)/Math.log(60),v => { y.cut = 150*Math.pow(60,v); });
@@ -975,8 +982,8 @@ function openInstMenu(){
     box.append(g);
   };
   grp('Drums',[['TR-808',() => addMachine('808')],['TR-909',() => addMachine('909')]]);
-  grp('Synths',[['Lead',() => addSynth('lead')],['Bass',() => addSynth('bass')],['Pad',() => addSynth('pad')],['E-Piano',() => addSynth('keys')],['NES Pulse',() => addSynth('nesp')]]);
-  grp('Chords',[['Easy Chord',() => addChord()]]);
+  grp('Synths',[['E-Guitar',() => addSynth('gtr1')],['Lead',() => addSynth('lead')],['Bass',() => addSynth('bass')],['Pad',() => addSynth('pad')],['E-Piano',() => addSynth('keys')],['NES Pulse',() => addSynth('nesp')]]);
+  grp('Chords',[['Easy Chord',() => addChord()],['Power Chord',() => addPower()]]);
   const cb = h('button',null,'Close'); cb.onclick = close; box.append(cb); ov.append(box); document.body.append(ov);
 }
 
@@ -986,25 +993,34 @@ const autoData = () => { const o = songData(S.name); o.dirty = S.dirty; return o
 $('#songName').onclick = () => openSongs();
 
 /* ---------- Easy Chord ---------- */
-const QN = { maj:'', m:'m', '7':'7', maj7:'maj7', m7:'m7', m7b5:'m7b5', dim:'dim', aug:'aug', sus2:'sus2', sus4:'sus4', '7sus4':'7sus4', '7b9':'7b9', dim7:'dim7', m11:'m11', '6':'6', m6:'m6', '9':'9', maj9:'maj9', m9:'m9', add9:'add9' };
-const QI = { maj:[0,4,7], m:[0,3,7], '7':[0,4,7,10], maj7:[0,4,7,11], m7:[0,3,7,10], m7b5:[0,3,6,10], dim:[0,3,6], aug:[0,4,8], sus2:[0,2,7], sus4:[0,5,7], '7sus4':[0,5,7,10], '7b9':[0,4,7,10,13], dim7:[0,3,6,9], m11:[0,3,7,10,14,17], '6':[0,4,7,9], m6:[0,3,7,9], '9':[0,4,7,10,14], maj9:[0,4,7,11,14], m9:[0,3,7,10,14], add9:[0,4,7,14] };
+const QN = { p5:'5', maj:'', m:'m', '7':'7', maj7:'maj7', m7:'m7', m7b5:'m7b5', dim:'dim', aug:'aug', sus2:'sus2', sus4:'sus4', '7sus4':'7sus4', '7b9':'7b9', dim7:'dim7', m11:'m11', '6':'6', m6:'m6', '9':'9', maj9:'maj9', m9:'m9', add9:'add9' };
+const QI = { p5:[0,7], maj:[0,4,7], m:[0,3,7], '7':[0,4,7,10], maj7:[0,4,7,11], m7:[0,3,7,10], m7b5:[0,3,6,10], dim:[0,3,6], aug:[0,4,8], sus2:[0,2,7], sus4:[0,5,7], '7sus4':[0,5,7,10], '7b9':[0,4,7,10,13], dim7:[0,3,6,9], m11:[0,3,7,10,14,17], '6':[0,4,7,9], m6:[0,3,7,9], '9':[0,4,7,10,14], maj9:[0,4,7,11,14], m9:[0,3,7,10,14], add9:[0,4,7,14] };
 const lo = y => y.kind === 'chord' ? 0 : PLO, hi = y => y.kind === 'chord' ? 15 : PHI;
-function padName(y,i){ const c = y.pads[i]; return c ? NAMES[c.r] + QN[c.q] + (c.b >= 0 ? '/' + NAMES[c.b] : '') : '—'; }
+function padName(y,i){ const c = y.pads[i]; if (c && y.pw) return NAMES[c.r] + '5'; return c ? NAMES[c.r] + QN[c.q] + (c.b >= 0 ? '/' + NAMES[c.b] : '') : '—'; }
 function chordNotes(y,i){
   const c = y.pads && y.pads[i]; if (!c) return [];
+  if (y.pw){ const r0 = 40 + ((c.r - 4 + 12) % 12) + 12*(y.coct || 0); return y.ptype === 1 ? [r0,r0 + 7,r0 + 12] : [r0,r0 + 7]; }
   const sh = 12*(y.coct || 0), base = 60 + c.r - (c.r >= 7 ? 12 : 0) + sh, out = QI[c.q].map(x => base + x);
   if (c.b >= 0) out.push(36 + c.b + sh);
   return out;
 }
 function pv(y,p,len){
   initAudio(); const ps = y.kind === 'chord' ? chordNotes(y,p) : [p], v = y.kind === 'chord' ? 0.95 : 0.8;
+  if (y.pw){ const sd = 60/S.bpm/4; chordEvents(y,p,16).forEach(ev => voiceOn(y,ev.notes[0],ctx.currentTime + 0.005 + ev.at*sd,v*ev.v)(ctx.currentTime + len)); return; }
   ps.forEach(q => voiceOn(y,q,ctx.currentTime+0.005,v)(ctx.currentTime+len));
 }
 function fillKey(y){
+  if (y.pw){ const offs = y.mode === 'min' ? [0,2,3,5,7,8,10,1] : [0,2,4,5,7,9,11,10]; offs.forEach((off,i) => { y.pads[i] = { r:((y.key || 0) + off) % 12, q:'p5', b:-1 }; }); return; }
   const r = y.key || 0;
   const maj = [[0,'maj7'],[2,'m7'],[4,'m7'],[5,'maj7'],[7,'7'],[9,'m7'],[11,'m7b5'],[0,'maj9']];
   const min = [[0,'m7'],[2,'m7b5'],[3,'maj7'],[5,'m7'],[7,'m7'],[8,'maj7'],[10,'7'],[0,'m9']];
   (y.mode === 'min' ? min : maj).forEach(([off,q],i) => { y.pads[i] = { r:(r+off)%12, q, b:-1 }; });
+}
+function addPower(){
+  const y = addSynth('gtr1'); S.count.gtr1--; y.n = (S.count.pwr = (S.count.pwr || 0) + 1);
+  y.kind = 'chord'; y.pw = true; y.ptype = 0; y.name = 'Power Chord'; y.key = 0; y.mode = 'maj'; y.coct = 0; y.pads = new Array(16).fill(null); fillKey(y);
+  y.vol = 1; if (y.fd) setGain(y.fd,1); y.len = 2;
+  return y;
 }
 function addChord(){
   const y = addSynth('stab'); S.count.stab--; y.n = (S.count.chord = (S.count.chord || 0) + 1);
@@ -1022,10 +1038,10 @@ function editPad(y,i){
     b.onclick = () => { col = cc; [...sw.children].forEach(k => { k.style.borderColor = k === b ? '#fff' : 'transparent'; }); }; sw.append(b);
   });
   const ok = h('button','play','Set'), cl = h('button',null,'Clear pad'), cn = h('button',null,'Cancel'), bar = h('div','prow');
-  ok.onclick = () => { y.pads[i] = { r:+rs.value, q:qs.value, b:+bs.value, col }; render(); close(); };
+  ok.onclick = () => { y.pads[i] = { r:+rs.value, q:y.pw ? 'p5' : qs.value, b:y.pw ? -1 : +bs.value, col }; render(); close(); };
   cl.onclick = () => { commit(); y.pads[i] = null; S.sections.forEach(sec => { if (sec[y.id]) sec[y.id] = sec[y.id].filter(n => n.p !== i); }); render(); close(); };
   cn.onclick = close; bar.append(ok,cl,cn);
-  box.append(h('b',null,'Pad ' + (i+1)),h('span','dim','Root'),rs,h('span','dim','Type'),qs,h('span','dim','Bass note (slash chord)'),bs,h('span','dim','Pad colour'),sw,bar); ov.append(box); document.body.append(ov);
+  box.append(...(y.pw ? [h('b',null,'Pad ' + (i+1)),h('span','dim','Root note'),rs,h('span','dim','Pad colour'),sw,bar] : [h('b',null,'Pad ' + (i+1)),h('span','dim','Root'),rs,h('span','dim','Type'),qs,h('span','dim','Bass note (slash chord)'),bs,h('span','dim','Pad colour'),sw,bar])); ov.append(box); document.body.append(ov);
 }
 function chordPads(y){
   const wrap = h('div'), ctl = h('div','mh'), grid = h('div','pads');
@@ -1036,6 +1052,7 @@ function chordPads(y){
   const fill = h('button','sm','Fill pads 1–8 in key'); fill.onclick = () => { fillKey(y); render(); toast('Filled 8 chords'); };
   const edit = h('button','sm' + (y.padEdit ? ' sel' : ''),y.padEdit ? 'Edit pads: ON' : 'Edit pads'); edit.onclick = () => { y.padEdit = !y.padEdit; render(); };
   ctl.append(h('span','dim','Key'),keyS,modeS,fill,edit,octS);
+  if (y.pw) ctl.append(h('span','dim','Type'),mkSel([[0,'Basic Power Chord'],[1,'Octave Power Chord']],y.ptype || 0,v => { y.ptype = +v; }));
   for (let i=0;i<16;i++){
     const b = h('button','pad' + (y.pads[i] ? '' : ' empty'),null); b.append(h('span',null,padName(y,i)),h('i',null,String(i+1)));
     if (y.pads[i] && y.pads[i].col){ b.classList.add('col'); b.style.setProperty('--pc',y.pads[i].col); }
@@ -1046,14 +1063,14 @@ function chordPads(y){
       y.lastPad = i;
       initAudio();
       if ((y.pat || 'stab') !== 'stab') held.set(e.pointerId,{ rel:livePat(y,i), el:b });
-      else { const rels = chordNotes(y,i).map(p => voiceOn(y,p,ctx.currentTime,0.95)); held.set(e.pointerId,{ rel:tt => rels.forEach(r => r(tt)), el:b }); }
+      else { const sd = 60/S.bpm/4, rels = y.pw ? chordEvents(y,i,16).map(ev => voiceOn(y,ev.notes[0],ctx.currentTime + ev.at*sd,0.95*ev.v)) : chordNotes(y,i).map(p => voiceOn(y,p,ctx.currentTime,0.95)); held.set(e.pointerId,{ rel:tt => rels.forEach(r => r(tt)), el:b }); }
       b.classList.add('down');
     };
     grid.append(b);
   }
   const row = h('div','padrow'), wh = h('div','wheels');
   wh.append(wheel('Pitch',0,true,v => setBend(y,v)),wheel('Mod',y.mod || 0,false,v => setMod(y,v)));
-  row.append(grid,wh); wrap.append(ctl,patRow(y),row); return wrap;
+  row.append(grid,wh); wrap.append(ctl,y.pw ? h('div') : patRow(y),row); return wrap;
 }
 
 /* ---------- instrument names / colours ---------- */
@@ -1139,6 +1156,10 @@ function rateOf(y,p){
 }
 function chordEvents(y,i,L){
   const c = y.pads && y.pads[i]; if (!c) return [];
+  if (y.pw){
+    const ns = chordNotes(y,i), stepMs = 60000/S.bpm/4, ws = [1,0.85,0.75];
+    return ns.map((q,k) => { const at = Math.min(k*7/stepMs,L*0.5); return { at, notes:[q], len:Math.max(0.5,L - at), v:ws[k] }; });
+  }
   const all = chordNotes(y,i).sort((a,b) => a-b), sh = 12*(y.coct || 0), base = 60 + c.r - (c.r >= 7 ? 12 : 0) + sh;
   const tones = QI[c.q].map(x => base + x), pc = c.b >= 0 ? c.b : c.r;
   const ev = [], add = (at,notes,len,v) => { if (at < L) ev.push({ at, notes, len:Math.max(0.5,Math.min(len,L-at)), v }); };
@@ -1210,7 +1231,7 @@ function fader(get,set,max){
 }
 function buildMixer(){
   const box = $('#mixer'); box.innerHTML = ''; mixCh = [];
-  const chans = S.machines.map(m => ({ x:m, name:'TR-' + m.kit + ' #' + m.n })).concat(S.synths.map(y => ({ x:y, name:y.kind === 'chord' ? 'Easy Chord #' + y.n : 'Synth #' + y.n + ' · ' + y.name })));
+  const chans = S.machines.map(m => ({ x:m, name:'TR-' + m.kit + ' #' + m.n })).concat(S.synths.map(y => ({ x:y, name:y.pw ? 'Power Chord #' + y.n : y.kind === 'chord' ? 'Easy Chord #' + y.n : 'Synth #' + y.n + ' · ' + y.name })));
   const mch = h('div','mch master'), mdb = h('div','mdb','');
   const mup = () => { mdb.textContent = toDb(S.mv) + ' dB'; };
   const mf = fader(() => S.mv,v => { S.mv = v; $('#mv').value = Math.min(1,v); if (master) setGain(master,v); mup(); },1); mup();
@@ -1298,7 +1319,7 @@ const SYNCS = ['Free','1/4','1/8','1/8.','1/16'], MODES = ['LP','HP','BP'];
 const fxl = x => Array.isArray(x.fx) ? x.fx : (x.fx = []);
 const fxData = x => fxl(x).map(f => ({ type:f.type, on:f.on, p:Object.assign({},f.p) }));
 const fxDefaults = type => Object.fromEntries(FXD[type].P.map(q => [q[0],q[4]]));
-const instName = x => x.kit ? 'TR-' + x.kit + ' #' + x.n : (x.kind === 'chord' ? 'Easy Chord #' + x.n : 'Synth #' + x.n + ' · ' + x.name);
+const instName = x => x.kit ? 'TR-' + x.kit + ' #' + x.n : (x.pw ? 'Power Chord #' + x.n : x.kind === 'chord' ? 'Easy Chord #' + x.n : 'Synth #' + x.n + ' · ' + x.name);
 function irBuf(c,sec){
   const len = Math.max(1,Math.floor(c.sampleRate*sec)), b = c.createBuffer(2,len,c.sampleRate);
   for (let ch=0;ch<2;ch++){ const d = b.getChannelData(ch); for (let n=0;n<len;n++) d[n] = (Math.random()*2-1)*Math.pow(1-n/len,2.5); }
@@ -1456,6 +1477,36 @@ function buildFxPage(){
   const chg = q => v => { f.p[q[0]] = v; if (f.rt) f.rt.set(q[0],v,f.p); S.dirty = true; showName(); };
   d.P.forEach(q => ks.append(d.sel && d.sel[q[0]] ? selCtl(d.sel[q[0]],q,f,v => { chg(q)(v); buildFxPage(); }) : knob(q,f.p[q[0]],chg(q))));
   pn.append(hd,ks); page.append(pn);
+}
+
+/* ---------- E-Guitar: plucked string (Karplus-Strong with fractional tuning) rendered into a buffer per note ---------- */
+function genString(f,sr,len,br,damp,sat){
+  const D0 = sr/f, N = Math.max(2,Math.floor(D0 - 1)), D = D0 - N - 0.5, a = (1 - D)/(1 + D), line = new Float32Array(N); let prev = 0;
+  for (let i=0;i<N;i++){ prev = prev*(1 - br) + (Math.random()*2 - 1)*br; line[i] = prev; }
+  const out = new Float32Array(len); let idx = 0, lastX = 0, apX = 0, apY = 0;
+  for (let n=0;n<len;n++){
+    const y = line[idx]; out[n] = y; const avg = damp*0.5*(y + lastX); lastX = y;
+    const ap = a*avg + apX - a*apY; apX = avg; apY = ap; line[idx] = ap; idx = (idx + 1) % N;
+  }
+  let pk = 0; for (let i=0;i<len;i++) pk = Math.max(pk,Math.abs(out[i])); if (!(pk > 0)) pk = 1;
+  const fade = Math.floor(sr*0.05);
+  for (let i=0;i<len;i++){ let x = out[i]/pk; if (sat > 0) x = Math.tanh(sat*x)/Math.tanh(sat); out[i] = x*0.22*(i > len - fade ? (len - i)/fade : 1); }
+  return out;
+}
+const GB = new Map();
+function gtrBuf(y,p,f){
+  const g = y.gtr, sr = ctx.sampleRate, key = g.id + '|' + p + '|' + sr; if (GB.has(key)) return GB.get(key);
+  const len = Math.floor(sr*2.8), a = genString(f,sr,len,g.br,g.damp,g.sat), b = ctx.createBuffer(1,len,sr), d = b.getChannelData(0);
+  for (let i=0;i<len;i++) d[i] = a[i];
+  GB.set(key,b); if (GB.size > 140) GB.delete(GB.keys().next().value); return b;
+}
+function gtrVoice(y,p,t,vel){
+  ensureOut(y); const f = 440*Math.pow(2,(p - 69)/12), src = ctx.createBufferSource(), g = gn(0), G = y.gtr; src.buffer = gtrBuf(y,p,f);
+  let n = src; const ch = nd => { n.connect(nd); n = nd; };
+  ch(mk('highpass',G.hp,0.7)); if (G.pk) ch(peakF(G.pk[0],G.pk[1],G.pk[2])); ch(mk('lowpass',y.cut,0.7)); ch(g); n.connect(y.out);
+  if (y.kind === 'chord' && src.detune){ const fx = fxNodes(y); fx.cs.connect(src.detune); fx.lg.connect(src.detune); }
+  g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(Math.max(vel,0.0002),t + Math.max(0.002,y.a)); src.start(t);
+  return tt => { tt = Math.max(tt,t + y.a + 0.02); g.gain.setTargetAtTime(0.0001,tt,y.r/3); try { src.stop(tt + y.r*2 + 0.05); } catch(e){} };
 }
 
 /* ---------- wiring ---------- */
