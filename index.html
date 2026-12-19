@@ -169,6 +169,13 @@ input[type=number]{-webkit-user-select:text;user-select:text}
 .dtab.on{background:var(--acc);color:#001a14;border-color:var(--acc)}
 .tab.on,.dtab.on{background:#FE439D;color:#fff;border-color:#FE439D;font-weight:bold}
 .btn-pb{background:#a8d8ff;color:#0d2a40;border:0;font-weight:bold;min-height:46px;min-width:130px}
+.orange{background:#ff9f1a;border-color:#ffb84d;color:#2a1600;font-weight:bold}
+.secb.del{background:#ff9f1a;color:#2a1600;border-color:#ff9f1a}
+.secb.cur.del{box-shadow:inset 0 0 0 3px #ffc800}
+.sl{display:grid;grid-template-columns:230px 1fr 64px;gap:8px;align-items:center;margin:6px 0}
+.sl input{width:100%;accent-color:var(--acc);min-height:34px}
+.sl .v{text-align:right;color:var(--amber)}
+@media(max-width:560px){.sl{grid-template-columns:1fr 56px}.sl label{grid-column:1/3}}
 #err{display:none;position:fixed;left:8px;right:8px;bottom:150px;background:#400014;border:1px solid var(--hot);border-radius:8px;padding:10px;color:#fff;font-size:12px;z-index:9;-webkit-user-select:text;user-select:text}
 </style>
 </head>
@@ -182,7 +189,7 @@ input[type=number]{-webkit-user-select:text;user-select:text}
     <div class="inline"><button id="bm">−</button><input id="bpm" type="number" min="40" max="240" value="120"><button id="bp">+</button></div></div>
   <div class="grp"><label>Master volume</label><input id="mv" type="range" min="0" max="1" step="0.01" value="0.8"></div>
   <div class="grp"><label>Editing section</label><div class="inline"><select id="secSel"></select><span class="dim" id="secCount"></span></div></div>
-  <div class="grp"><label>Manage Section</label><div class="inline"><button id="addSec" class="cream" title="New empty section">+ New</button><button id="copySec" class="cream" title="Copy this section to memory">Copy</button><button id="pasteSec" class="cream" title="Paste the copied pattern into the section you are editing" disabled>Paste</button></div><span class="dim" id="clipInfo">nothing copied</span></div>
+  <div class="grp"><label>Manage Section</label><div class="inline"><button id="addSec" class="cream" title="New empty section">+ New</button><button id="copySec" class="cream" title="Copy this section to memory">Copy</button><button id="pasteSec" class="cream" title="Paste the copied pattern into the section you are editing" disabled>Paste</button><button id="delSec" class="orange" title="Delete sections">Del</button></div><span class="dim" id="clipInfo">nothing copied</span></div>
   <div class="grp"><label>Audio</label><button id="audioRst" title="Re-initialize audio output (use after plugging in a speaker)">↻ Reset audio</button></div>
   <div class="grp"><label>Now playing</label><span class="lcd" id="pos">stopped</span></div>
 </div>
@@ -198,7 +205,7 @@ input[type=number]{-webkit-user-select:text;user-select:text}
 /* ZOundPad n0u
    Engine: lookahead scheduler (audio clock), per-machine channel strip -> master -> compressor.
    Drum voices are synthesized here (no samples, no third-party code). */
-const VERSION = 'v1.27';
+const VERSION = 'v1.30';
 const $ = s => document.querySelector(s);
 function showErr(m){ const b = $('#err'); b.textContent = '⚠ ' + m; b.style.display = 'block'; }
 window.addEventListener('error', e => showErr(e.message + ' (line ' + (e.lineno||'?') + ')'));
@@ -346,6 +353,8 @@ function syncTransport(){
 }
 function play(){
   initAudio(); if (S.playing) return;
+  const pend = S.synths.filter(y => y.smp && !PACKS[y.smp]).map(y => ensurePack(y.smp));
+  if (pend.length && !S.loadingPacks){ S.loadingPacks = true; toast('Loading sound packs…'); Promise.all(pend).then(() => { S.loadingPacks = false; play(); }); return; }
   if (S.paused && S.shown){ S.section = S.shown.section; S.step = S.shown.step; } else { S.section = S.view; S.step = 0; }
   S.paused = false; S.playing = true; nextT = ctx.currentTime + 0.06;
   timer = setInterval(tick,25); tick(); syncTransport();
@@ -614,6 +623,7 @@ function addSynth(pk){
   return y;
 }
 function voiceOn(y,p,t,vel){
+  if (y.smp) return smpVoice(y,p,t,vel);
   if (y.gtr) return gtrVoice(y,p,t,vel);
   ensureOut(y);
   const f = 440*Math.pow(2,(p-69)/12), g = gn(0), flt = mk('lowpass',y.cut,1.2), mix = gn(y.det ? 0.5 : 1), os = [], peak = 0.18*vel;
@@ -697,8 +707,8 @@ function synthPanel(rack,y){
   y.upd = () => { y.cnt.textContent = S.sections[S.view][y.id].length + ' notes'; }; y.upd();
   const tg = h('button','sm vis',y.showRoll ? (y.kind === 'chord' ? 'Hide grid' : 'Hide roll') : (y.kind === 'chord' ? 'Show grid' : 'Show roll')); tg.onclick = () => { y.showRoll = !y.showRoll; render(); };
   const ps = document.createElement('select');
-  Object.keys(PRE).forEach(k => { const o = h('option',null,PRE[k].name); o.value = k; ps.append(o); }); ps.value = y.preset;
-  ps.onchange = () => { const keep = y.len; Object.assign(y,PRE[ps.value],{ preset:ps.value }); if (!PRE[ps.value].gtr) y.gtr = null; if (y.kind === 'chord') y.len = keep; render(); };
+  Object.keys(PRE).forEach(k => { const o = h('option',null,PRE[k].name); o.value = k; ps.append(o); }); if (y.smp){ const so = h('option',null,'Sample: ' + y.smp); so.value = ''; ps.prepend(so); ps.value = ''; } else ps.value = y.preset;
+  ps.onchange = () => { if (!PRE[ps.value]) return; y.smp = null; const keep = y.len; Object.assign(y,PRE[ps.value],{ preset:ps.value }); if (!PRE[ps.value].gtr) y.gtr = null; if (y.kind === 'chord') y.len = keep; render(); };
   const ws = document.createElement('select');
   ['sawtooth','square','triangle','sine','pulse12','pulse25','pulse50','pulse75','nesTri','noise','noiseS'].forEach(w => { const o = h('option',null,w); o.value = w; ws.append(o); }); ws.value = y.wave; ws.onchange = () => { y.wave = ws.value; };
   const mute = h('button','sm' + (y.mute?' red':''),'Mute');
@@ -712,6 +722,7 @@ function synthPanel(rack,y){
   add('Cutoff',0,1,Math.log(y.cut/150)/Math.log(60),v => { y.cut = 150*Math.pow(60,v); });
   add('Attack',0.002,1.5,y.a,v => { y.a = v; }); add('Release',0.02,2.5,y.r,v => { y.r = v; });
   add('Vol',0,1.5,y.vol,v => { y.vol = v; applyGains(); });
+  if (y.smp) sl.append(h('span','dim','Sustain'),selOf([[0,'One-shot'],[1,'Loop tail']],y.smpLoop || 0,v => { y.smpLoop = +v; }));
   box.append(sl);
   if (y.kind === 'chord') box.append(chordPads(y));
   if (y.showRoll){
@@ -858,6 +869,7 @@ function loadSong(o){
   H.undo = []; H.redo = []; S.clip = null; S.cb = null; $('#pasteSec').disabled = true; $('#clipInfo').textContent = 'nothing copied';
   if (ctx) S.machines.concat(S.synths).forEach(ensureOut);
   if (ctx) rebuildFx(S.mx);
+  S.synths.forEach(y => { if (y.smp) ensurePack(y.smp); });
   S.name = (o.name && o.name !== 'autosave') ? o.name : 'Untitled Song'; S.dirty = !!o.dirty; showName();
   render(); syncHist();
 }
@@ -984,6 +996,9 @@ function openInstMenu(){
   grp('Drums',[['TR-808',() => addMachine('808')],['TR-909',() => addMachine('909')]]);
   grp('Synths',[['E-Guitar',() => addSynth('gtr1')],['Lead',() => addSynth('lead')],['Bass',() => addSynth('bass')],['Pad',() => addSynth('pad')],['E-Piano',() => addSynth('keys')],['NES Pulse',() => addSynth('nesp')]]);
   grp('Chords',[['Easy Chord',() => addChord()],['Power Chord',() => addPower()]]);
+  box.append(h('span','dim','Samples (your own sounds)')); const g2 = h('div','prow'); box.append(g2);
+  const sp = h('button',null,'Sound packs / Import…'); sp.onclick = () => { close(); openPacks(); }; g2.append(sp);
+  packList().then(list => list.forEach(r => { const b = h('button',null,r.name); b.onclick = () => { commit(); addSample(r.name); render(); close(); }; g2.append(b); }));
   const cb = h('button',null,'Close'); cb.onclick = close; box.append(cb); ov.append(box); document.body.append(ov);
 }
 
@@ -1334,7 +1349,7 @@ function buildFx(f){
     const lpF = (cfg,p) => Math.min(12000,Math.max(800,cfg.lp*Math.pow(2,(p.tn - 0.5)*2)));
     const wire = p => {
       i.disconnect(); nodes.forEach(n => { try { n.disconnect(); } catch(e){} }); nodes = []; H = { lps:[] };
-      const cfg = D12[Math.min(11,Math.max(0,Math.round(p.dmode)))][1]; let n = i; const ch = nd => { n.connect(nd); nodes.push(nd); n = nd; };
+      const cfg = p.cfg || D12[Math.min(11,Math.max(0,Math.round(p.dmode)))][1]; let n = i; const ch = nd => { n.connect(nd); nodes.push(nd); n = nd; };
       if (p.saw){ ch(mk('lowpass',2500,0.7)); ch(mk('lowpass',2500,0.7)); }
       ch(mk('highpass',cfg.hp,0.7)); if (cfg.mid) ch(peakF(cfg.midF,cfg.mid,1));
       H.pg = gn(dB(cfg.gain + (p.drv - 0.5)*30)); ch(H.pg);
@@ -1346,7 +1361,7 @@ function buildFx(f){
       ch(mk('highpass',20,0.7)); H.lv = gn(dB(cfg.lvl)*p.lvl); ch(H.lv); n.connect(o); H.cfg = cfg;
     };
     rt.set = (k,v,p) => {
-      if (k === 'dmode' || k === 'saw' || !H.pg) wire(p);
+      if (k === 'dmode' || k === 'saw' || k === 'cfg' || !H.pg) wire(p);
       else if (k === 'drv') sm(H.pg.gain,dB(H.cfg.gain + (v - 0.5)*30));
       else if (k === 'tn') H.lps.forEach(l => { l.frequency.value = lpF(H.cfg,p); });
       else if (k === 'lvl') H.lv.gain.value = dB(H.cfg.lvl)*v;
@@ -1383,11 +1398,11 @@ function buildFx(f){
     };
   } else {
     let L = [], nodes = [], cfg = null; const dryG = gn(1), wetG = gn(0.5);
-    const eff = p => { const cf = CH6[Math.min(5,Math.max(0,Math.round(p.cmode)))][1]; return { rate:cf.rate*Math.pow(2,(p.crate - 0.5)*2), depth:cf.depth*Math.pow(2,(p.cdepth - 0.5)*2), mix:Math.min(1,cf.mix*p.cmix*2) }; };
+    const eff = p => { const cf = p.cfg || CH6[Math.min(5,Math.max(0,Math.round(p.cmode)))][1]; return { rate:cf.rate*Math.pow(2,(p.crate - 0.5)*2), depth:cf.depth*Math.pow(2,(p.cdepth - 0.5)*2), mix:Math.min(1,cf.mix*p.cmix*2) }; };
     const setMixC = p => { const e = eff(p); wetG.gain.value = e.mix*(cfg.voices > 1 ? 0.7 : 1); dryG.gain.value = 1 - e.mix; };
     const wireC = p => {
       i.disconnect(); dryG.disconnect(); wetG.disconnect(); nodes.forEach(n => { try { n.disconnect(); } catch(e){} }); L.forEach(x => { try { x.lfo.stop(); } catch(e){} }); nodes = []; L = [];
-      cfg = CH6[Math.min(5,Math.max(0,Math.round(p.cmode)))][1]; const e = eff(p);
+      cfg = p.cfg || CH6[Math.min(5,Math.max(0,Math.round(p.cmode)))][1]; const e = eff(p);
       i.connect(dryG); dryG.connect(o); wetG.connect(o);
       for (let k=0;k<cfg.voices;k++){
         const dl = c.createDelay(0.08), lfo = c.createOscillator(), lg = gn(e.depth/1000), fbg = gn(cfg.fb);
@@ -1398,7 +1413,7 @@ function buildFx(f){
       rt.stops = L.map(x => x.lfo); setMixC(p);
     };
     rt.set = (k,v,p) => {
-      if (k === 'cmode' || !cfg) wireC(p);
+      if (k === 'cmode' || k === 'cfg' || !cfg) wireC(p);
       else if (k === 'crate') L.forEach((x,idx) => { x.lfo.frequency.value = eff(p).rate*(1 + (idx-1)*0.13); });
       else if (k === 'cdepth') L.forEach(x => { x.lg.gain.value = eff(p).depth/1000; });
       else if (k === 'cmix') setMixC(p);
@@ -1462,7 +1477,7 @@ function buildFxPage(){
     const d = FXD[f.type], card = h('div','fxcard' + (i === S.fxSel ? ' sel' : '') + (f.on ? '' : ' off'),null), led = h('span','fled' + (f.on ? ' on' : ''),null), q0 = d.P[0];
     card.style.borderColor = d.col;
     led.onclick = e => { e.stopPropagation(); f.on = !f.on; S.dirty = true; showName(); rebuildFx(T); buildFxPage(); };
-    card.append(led,h('b',null,d.name),h('span','dim',q0[1] + ' ' + fmtV(q0,f.p[q0[0]] != null ? f.p[q0[0]] : q0[4])));
+    card.append(led,h('b',null,d.name),h('span','dim',f.p.cfg ? (f.p.pre || 'Custom') : q0[1] + ' ' + fmtV(q0,f.p[q0[0]] != null ? f.p[q0[0]] : q0[4])));
     card.onclick = () => { S.fxSel = i === S.fxSel ? -1 : i; buildFxPage(); }; chain.append(card);
   });
   const add = h('button','fxadd','+'); add.onclick = () => openFxMenu(T); chain.append(add,h('div','fxend','OUT')); page.append(chain);
@@ -1475,8 +1490,8 @@ function buildFxPage(){
   rm.onclick = () => { disposeFx(f); T.fx.splice(S.fxSel,1); S.fxSel = -1; S.dirty = true; showName(); rebuildFx(T); buildFxPage(); };
   hd.append(h('b','mt',d.name + ' · ' + (T === S.mx ? 'Master' : (T.label || instName(T)))),mv('◀',-1),mv('▶',1),rs,rm);
   const chg = q => v => { f.p[q[0]] = v; if (f.rt) f.rt.set(q[0],v,f.p); S.dirty = true; showName(); };
-  d.P.forEach(q => ks.append(d.sel && d.sel[q[0]] ? selCtl(d.sel[q[0]],q,f,v => { chg(q)(v); buildFxPage(); }) : knob(q,f.p[q[0]],chg(q))));
-  pn.append(hd,ks); page.append(pn);
+  d.P.forEach(q => ks.append(d.sel && d.sel[q[0]] ? selCtl(d.sel[q[0]],q,f,v => { if (q[0] === 'dmode' || q[0] === 'cmode'){ f.p.cfg = null; f.p.pre = ''; } chg(q)(v); buildFxPage(); }) : knob(q,f.p[q[0]],chg(q))));
+  pn.append(hd,ks); if (f.type === 'dist' || f.type === 'chorus') pn.append(fxAdvBar(f)); page.append(pn);
 }
 
 /* ---------- E-Guitar: plucked string (Karplus-Strong with fractional tuning) rendered into a buffer per note ---------- */
@@ -1507,6 +1522,216 @@ function gtrVoice(y,p,t,vel){
   if (y.kind === 'chord' && src.detune){ const fx = fxNodes(y); fx.cs.connect(src.detune); fx.lg.connect(src.detune); }
   g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(Math.max(vel,0.0002),t + Math.max(0.002,y.a)); src.start(t);
   return tt => { tt = Math.max(tt,t + y.a + 0.02); g.gain.setTargetAtTime(0.0001,tt,y.r/3); try { src.stop(tt + y.r*2 + 0.05); } catch(e){} };
+}
+
+/* ---------- delete sections ---------- */
+function deleteSections(sel){
+  commit();
+  const map = i => i - [...sel].filter(j => j < i).length, keep = S.sections.length - sel.size;
+  S.view = Math.min(keep - 1,map(S.view)); S.section = Math.min(keep - 1,map(S.section)); if (S.shown) S.shown.section = Math.min(keep - 1,map(S.shown.section));
+  S.sections = S.sections.filter((_,i) => !sel.has(i));
+  render(); toast('Deleted ' + sel.size + ' section' + (sel.size > 1 ? 's' : ''));
+}
+function openDelSections(){
+  if (S.sections.length < 2){ toast('Keep at least one section'); return; }
+  const ov = h('div','ov'), box = h('div','modal wide'), close = () => ov.remove(), g = h('div','secgrid'), sel = new Set();
+  ov.onclick = e => { if (e.target === ov) close(); };
+  const del = h('button','orange','Delete selected (0)'), cn = h('button',null,'Cancel'), bar = h('div','prow'), upd = () => { del.textContent = 'Delete selected (' + sel.size + ')'; };
+  S.sections.forEach((_,i) => {
+    const b = h('button','sm secb' + (i === S.view ? ' cur' : ''),pad3(i+1));
+    b.onclick = () => { if (sel.has(i)) sel.delete(i); else sel.add(i); b.classList.toggle('del',sel.has(i)); upd(); }; g.append(b);
+  });
+  del.onclick = () => {
+    if (!sel.size) return;
+    if (sel.size >= S.sections.length){ toast('Keep at least one section'); return; }
+    if (!confirm('Delete ' + sel.size + ' section' + (sel.size > 1 ? 's' : '') + '? (You can undo.)')) return;
+    deleteSections(sel); close();
+  };
+  cn.onclick = close; bar.append(del,cn);
+  box.append(h('b',null,'Delete sections'),h('span','dim','Tap the sections to delete (orange). The sections after them move up to fill the gap. Yellow = the section you are editing.'),g,bar); ov.append(box); document.body.append(ov);
+}
+$('#delSec').onclick = openDelSections;
+
+/* ---------- FX Advanced + presets (Distortion, Chorus) ---------- */
+S.fxAdv = false;
+const ADV = {
+  dist:[['gain','Gain (dB)',0,55,1],['hp','Pre low-cut (Hz)',20,1500,10],['mid','Mid boost (dB)',-12,14,1],['midF','Mid freq (Hz)',300,3000,50],['thr','Clip threshold (lower = harder)',0.05,1,0.01],['asym','Asymmetry',0,0.3,0.01],['stages','Stages (1 or 2)',1,2,1],['lp','Post low-pass (Hz)',1500,9000,100],['slope','Post slope (1=12dB, 2=24dB)',1,2,1],['cab','Cabinet (0=off, 1=on)',0,1,1],['lvl','Level (dB)',-36,6,1]],
+  chorus:[['base','Base delay (ms)',1,30,0.5],['depth','Depth (ms)',0,10,0.1],['rate','Rate (Hz)',0.1,8,0.05],['mix','Mix',0,1,0.05],['voices','Voices',1,4,1],['fb','Feedback',0,0.7,0.05],['spread','Stereo spread',0,1,0.1]]
+};
+const FXLIB_KEY = 'n0u.fxpre';
+const fxLib = () => { try { const o = JSON.parse(localStorage.getItem(FXLIB_KEY)) || {}; return { dist:o.dist || [], chorus:o.chorus || [] }; } catch(e){ return { dist:[], chorus:[] }; } };
+const baseCfg = f => f.type === 'dist' ? D12[Math.min(11,Math.max(0,Math.round(f.p.dmode || 0)))][1] : CH6[Math.min(5,Math.max(0,Math.round(f.p.cmode || 0)))][1];
+const effCfg = f => f.p.cfg || baseCfg(f);
+function cleanCfg(kind,c){
+  const out = Object.assign({},kind === 'dist' ? D12[0][1] : CH6[0][1]);
+  ADV[kind].forEach(([k,lab,min,max]) => { if (c && typeof c[k] === 'number' && isFinite(c[k])) out[k] = Math.min(max,Math.max(min,c[k])); });
+  if (kind === 'dist') out.type = c && ['hard','soft','diode','fuzz'].includes(c.type) ? c.type : out.type;
+  return out;
+}
+function setCfg(f,cfg,pre){ f.p.cfg = cfg; f.p.pre = pre || ''; if (f.rt) f.rt.set('cfg',null,f.p); S.dirty = true; showName(); }
+function fxAdvBar(f){
+  const kind = f.type, wrap = h('div'), bar = h('div','mh');
+  const adv = h('button','sm vis',S.fxAdv ? 'Advanced ▾' : 'Advanced ▸'); adv.onclick = () => { S.fxAdv = !S.fxAdv; buildFxPage(); };
+  const sv = h('button','sm','Save preset'); sv.onclick = () => saveFxPreset(f);
+  const my = h('button','sm','My presets…'); my.onclick = () => openFxPresets(f);
+  bar.append(adv,sv,my); wrap.append(bar);
+  if (f.p.cfg) wrap.append(h('div','dim','Using: ' + (f.p.pre || 'Custom (edited)') + ' · choosing a Mode above goes back to the built-in sound'));
+  if (S.fxAdv){
+    const c = effCfg(f), box = h('div');
+    if (kind === 'dist'){
+      const r = h('div','sl'), s2 = document.createElement('select'); ['hard','soft','diode','fuzz'].forEach(v => { const o = h('option',null,v); o.value = v; s2.append(o); }); s2.value = c.type;
+      s2.onchange = () => { const nc = Object.assign({},effCfg(f)); nc.type = s2.value; setCfg(f,nc,''); buildFxPage(); }; r.append(h('label',null,'Clip type'),s2,h('span','v','')); box.append(r);
+    }
+    ADV[kind].forEach(([k,label,min,max,step]) => {
+      const r = h('div','sl'), i = document.createElement('input'), v = h('span','v',String(c[k])); i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = c[k];
+      i.oninput = () => { v.textContent = i.value; }; i.onchange = () => { const nc = Object.assign({},effCfg(f)); nc[k] = parseFloat(i.value); setCfg(f,nc,''); buildFxPage(); };
+      r.append(h('label',null,label),i,v); box.append(r);
+    });
+    wrap.append(box);
+  }
+  return wrap;
+}
+function saveFxPreset(f){
+  const ov = h('div','ov'), box = h('div','modal'), close = () => ov.remove(), nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = 30; nm.placeholder = 'Preset name'; nm.value = f.p.pre || '';
+  ov.onclick = e => { if (e.target === ov) close(); };
+  const ok = h('button','play','Save'), okx = h('button',null,'Save + export file'), cn = h('button',null,'Cancel'), bar = h('div','prow');
+  const doSave = exp => {
+    const name = nm.value.trim() || 'My ' + FXD[f.type].name, lib = fxLib(), list = lib[f.type], pr = { type:'fxpreset', kind:f.type, name, cfg:cleanCfg(f.type,effCfg(f)) }, i = list.findIndex(x => x.name === name);
+    if (i >= 0) list[i] = pr; else list.push(pr);
+    if (jSet(FXLIB_KEY,lib)){ if (exp) downloadJSON(pr,'.n0ufx.json'); f.p.cfg = pr.cfg; f.p.pre = name; S.dirty = true; showName(); toast('Saved "' + name + '"'); close(); buildFxPage(); }
+  };
+  ok.onclick = () => doSave(false); okx.onclick = () => doSave(true); cn.onclick = close; bar.append(ok,okx,cn);
+  box.append(h('b',null,'Save ' + FXD[f.type].name + ' preset'),nm,h('span','dim','Saves the Advanced settings (not the Drive / Tone / Level knobs). Same name replaces.'),bar); ov.append(box); document.body.append(ov); nm.focus();
+}
+function openFxPresets(f){
+  const ov = h('div','ov'), box = h('div','modal'), close = () => ov.remove(), list = h('div','plist'), lib = fxLib(), arr = lib[f.type];
+  ov.onclick = e => { if (e.target === ov) close(); };
+  if (!arr.length) list.append(h('div','dim','No presets yet. Use "Save preset", or import a file.'));
+  arr.forEach((pr,i) => {
+    const r = h('div','prow'), ld = h('button','pl',pr.name); ld.onclick = () => { setCfg(f,cleanCfg(f.type,pr.cfg),pr.name); close(); buildFxPage(); };
+    const ex = h('button','sm','Export'); ex.onclick = () => downloadJSON(pr,'.n0ufx.json');
+    const dl = h('button','sm','Delete'); dl.onclick = () => { if (confirm('Delete "' + pr.name + '"?')){ const b = fxLib(); b[f.type].splice(i,1); jSet(FXLIB_KEY,b); close(); openFxPresets(f); } };
+    r.append(ld,ex,dl); list.append(r);
+  });
+  const imp = document.createElement('input'); imp.type = 'file'; imp.accept = '.json,application/json'; imp.style.display = 'none';
+  imp.onchange = async () => {
+    try {
+      const fl = imp.files[0]; if (!fl) return; const items = [].concat(JSON.parse(await fl.text())).filter(x => x && x.type === 'fxpreset' && x.kind === f.type && x.cfg);
+      if (!items.length) throw new Error('This file has no ' + FXD[f.type].name + ' preset');
+      const b = fxLib(); items.forEach(x => { const pr = { type:'fxpreset', kind:f.type, name:String(x.name || 'Imported').slice(0,30), cfg:cleanCfg(f.type,x.cfg) }, i = b[f.type].findIndex(y => y.name === pr.name); if (i >= 0) b[f.type][i] = pr; else b[f.type].push(pr); });
+      jSet(FXLIB_KEY,b); close(); openFxPresets(f); toast('Imported ' + items.length);
+    } catch(e){ showErr('Import failed: ' + e.message); }
+  };
+  const ib = h('button',null,'Import from Files…'); ib.onclick = () => imp.click(); const cb = h('button',null,'Close'); cb.onclick = close; const bar = h('div','prow'); bar.append(ib,cb);
+  box.append(h('b',null,FXD[f.type].name + ' presets'),list,bar,imp); ov.append(box); document.body.append(ov);
+}
+
+/* ---------- sound packs: import samples (files or zip), keep them on this device ---------- */
+const PACKS = {}, PLOAD = {}, memPacks = new Map();
+const PCS = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 };
+const AUDIO_EXT = /\.(wav|mp3|m4a|aif|aiff|caf|ogg|flac)$/i;
+const toAB = u8 => u8.buffer.slice(u8.byteOffset,u8.byteOffset + u8.byteLength);
+function parseNote(fname){
+  const base = fname.split('/').pop(); if (base.startsWith('.')) return null;
+  const m = /^(.*?)[_\- ]*([A-Ga-g])([#sb]?)(-?\d)$/.exec(base.replace(/\.[^.]+$/,'')); if (!m) return null;
+  const acc = m[3] === '#' || m[3] === 's' ? 1 : m[3] === 'b' ? -1 : 0, midi = (parseInt(m[4],10) + 1)*12 + PCS[m[2].toUpperCase()] + acc;
+  if (midi < 0 || midi > 127) return null;
+  return { pack:m[1].trim(), midi, label:NAMES[((midi % 12) + 12) % 12] + (Math.floor(midi/12) - 1) };
+}
+async function unzip(buf){
+  const u8 = new Uint8Array(buf), dv = new DataView(buf); let e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e,true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a zip file');
+  const n = dv.getUint16(e + 10,true); let p = dv.getUint32(e + 16,true); const out = [];
+  for (let i=0;i<n;i++){
+    if (dv.getUint32(p,true) !== 0x02014b50) throw new Error('damaged zip file');
+    const method = dv.getUint16(p + 10,true), csize = dv.getUint32(p + 20,true), nlen = dv.getUint16(p + 28,true), xlen = dv.getUint16(p + 30,true), clen = dv.getUint16(p + 32,true), lho = dv.getUint32(p + 42,true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46,p + 46 + nlen)); p += 46 + nlen + xlen + clen;
+    if (name.endsWith('/')) continue;
+    const start = lho + 30 + dv.getUint16(lho + 26,true) + dv.getUint16(lho + 28,true), data = u8.subarray(start,start + csize); let bytes;
+    if (method === 0) bytes = data.slice();
+    else if (method === 8){
+      if (typeof DecompressionStream === 'undefined') throw new Error('this browser cannot open zip files here. Select the audio files directly instead');
+      bytes = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    } else throw new Error('unsupported zip compression (' + method + ')');
+    out.push({ name, bytes });
+  }
+  return out;
+}
+const idbOpen = () => new Promise((res,rej) => { if (typeof indexedDB === 'undefined') return rej(new Error('no storage')); const r = indexedDB.open('n0u-packs',1); r.onupgradeneeded = () => r.result.createObjectStore('packs',{ keyPath:'name' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+async function idbTx(mode,fn){ const db = await idbOpen(); return new Promise((res,rej) => { const tx = db.transaction('packs',mode), r = fn(tx.objectStore('packs')); tx.oncomplete = () => res(r ? r.result : undefined); tx.onerror = () => rej(tx.error); }); }
+async function packPut(rec){ try { await idbTx('readwrite',st => st.put(rec)); memPacks.delete(rec.name); } catch(e){ memPacks.set(rec.name,rec); toast('Could not use permanent storage: this pack is kept only until the app closes'); } }
+async function packGet(name){ if (memPacks.has(name)) return memPacks.get(name); try { return await idbTx('readonly',st => st.get(name)); } catch(e){ return null; } }
+async function packList(){ const out = new Map(memPacks); try { ((await idbTx('readonly',st => st.getAll())) || []).forEach(r => out.set(r.name,r)); } catch(e){} return [...out.values()].sort((a,b) => a.name.localeCompare(b.name)); }
+async function packDel(name){ memPacks.delete(name); delete PACKS[name]; try { await idbTx('readwrite',st => st.delete(name)); } catch(e){} }
+const decode = ab => new Promise((res,rej) => { const r = ctx.decodeAudioData(ab,res,rej); if (r && r.catch) r.catch(rej); });
+function ensurePack(name){
+  if (PACKS[name]) return Promise.resolve(true); if (PLOAD[name]) return PLOAD[name]; initAudio();
+  return (PLOAD[name] = packGet(name).then(async rec => {
+    if (!rec){ toast('Sound pack "' + name + '" is not on this device'); return false; }
+    const notes = []; for (const n of rec.notes){ try { notes.push({ midi:n.midi, buf:await decode(n.bytes.slice(0)) }); } catch(e){} }
+    notes.sort((a,b) => a.midi - b.midi); PACKS[name] = { notes }; return notes.length > 0;
+  }).catch(() => false).then(v => { delete PLOAD[name]; return v; }));
+}
+function smpVoice(y,p,t,vel){
+  ensureOut(y); const pk = PACKS[y.smp]; if (!pk || !pk.notes.length) return () => {};
+  let best = pk.notes[0]; for (const n of pk.notes) if (Math.abs(n.midi - p) < Math.abs(best.midi - p)) best = n;
+  const src = ctx.createBufferSource(), g = gn(0); src.buffer = best.buf; src.playbackRate.value = Math.pow(2,(p - best.midi)/12);
+  if (y.smpLoop){ src.loop = true; src.loopStart = best.buf.duration*0.6; src.loopEnd = best.buf.duration*0.98; }
+  let n = src; if (y.cut < 8900){ const lp = mk('lowpass',y.cut,0.7); n.connect(lp); n = lp; } n.connect(g); g.connect(y.out);
+  g.gain.setValueAtTime(0.0001,t); g.gain.linearRampToValueAtTime(Math.max(vel*0.5,0.0002),t + Math.max(0.002,y.a)); src.start(t);
+  return tt => { tt = Math.max(tt,t + y.a + 0.02); g.gain.setTargetAtTime(0.0001,tt,y.r/3); try { src.stop(tt + y.r*2 + 0.05); } catch(e){} };
+}
+function addSample(name){
+  const y = addSynth('keys'); S.count.keys--; y.n = (S.count.smp = (S.count.smp || 0) + 1);
+  y.smp = name; y.name = name; y.preset = ''; y.cut = 9000; y.a = 0.002; y.r = 0.35; y.len = 2; y.smpLoop = 0; y.center = 48; ensurePack(name); return y;
+}
+async function importSamples(files){
+  const items = [], errs = [];
+  for (const f of files){
+    try {
+      if (/\.zip$/i.test(f.name)){ const stem = f.name.replace(/\.zip$/i,''); (await unzip(await f.arrayBuffer())).forEach(e => items.push({ name:e.name, bytes:e.bytes, dflt:stem })); }
+      else items.push({ name:f.name, bytes:new Uint8Array(await f.arrayBuffer()), dflt:'Imported' });
+    } catch(e){ errs.push(f.name + ': ' + e.message); }
+  }
+  initAudio(); const groups = {};
+  for (const it of items){
+    const base = it.name.split('/').pop();
+    if (base.startsWith('.') || /(^|\/)__MACOSX\//.test(it.name) || !AUDIO_EXT.test(base)) continue;
+    const pn = parseNote(base); if (!pn){ errs.push(base + ': cannot read the note name from the file name'); continue; }
+    try { await decode(toAB(it.bytes)); } catch(e){ errs.push(base + ': cannot decode this audio file'); continue; }
+    const pack = (pn.pack || it.dflt).slice(0,30); (groups[pack] = groups[pack] || {})[pn.midi] = { midi:pn.midi, label:pn.label, bytes:toAB(it.bytes) };
+  }
+  const lines = [];
+  for (const name of Object.keys(groups)){
+    const old = await packGet(name), map = {}; (old ? old.notes : []).forEach(n => { map[n.midi] = n; }); Object.assign(map,groups[name]);
+    const notes = Object.values(map).sort((a,b) => a.midi - b.midi); await packPut({ name, notes, created:Date.now() }); delete PACKS[name];
+    lines.push(name + ': ' + notes.length + ' notes (' + notes[0].label + ' to ' + notes[notes.length-1].label + ')');
+  }
+  if (!lines.length) lines.push('No usable audio files found.');
+  return { lines, errs };
+}
+function showReport(title,lines,errs){
+  const ov = h('div','ov'), box = h('div','modal'), close = () => ov.remove(); ov.onclick = e => { if (e.target === ov) close(); };
+  box.append(h('b',null,title)); lines.forEach(l => box.append(h('div',null,l)));
+  if (errs.length){ box.append(h('span','dim','Skipped:')); errs.slice(0,12).forEach(l => box.append(h('div','dim',l))); if (errs.length > 12) box.append(h('div','dim','…and ' + (errs.length - 12) + ' more')); }
+  const b = h('button','play','OK'); b.onclick = () => { close(); openPacks(); }; box.append(b); ov.append(box); document.body.append(ov);
+}
+async function openPacks(){
+  const ov = h('div','ov'), box = h('div','modal'), close = () => ov.remove(), list = h('div','plist'); ov.onclick = e => { if (e.target === ov) close(); };
+  const recs = await packList();
+  if (!recs.length) list.append(h('div','dim','No sound packs yet. Import audio files (or a zip) named like Bass_C1.wav, Bass_D#1.wav …'));
+  recs.forEach(r => {
+    const mb = r.notes.reduce((n,x) => n + x.bytes.byteLength,0)/1048576, lo = r.notes[0].label, hi = r.notes[r.notes.length-1].label;
+    const row = h('div','prow'), info = h('div','pl',r.name + '  ·  ' + r.notes.length + ' notes  ·  ' + lo + ' to ' + hi + '  ·  ' + mb.toFixed(1) + ' MB'); info.style.padding = '10px';
+    const use = h('button','sm','Add instrument'); use.onclick = () => { commit(); addSample(r.name); render(); close(); };
+    const del = h('button','sm','Delete'); del.onclick = async () => { if (confirm('Delete sound pack "' + r.name + '" from this device? Keep your original files.')){ await packDel(r.name); close(); openPacks(); } };
+    row.append(info,use,del); list.append(row);
+  });
+  const imp = document.createElement('input'); imp.type = 'file'; imp.multiple = true; imp.accept = '.zip,.wav,.mp3,.m4a,.aif,.aiff,.ogg,.flac,audio/*,application/zip'; imp.style.display = 'none';
+  imp.onchange = async () => { if (!imp.files.length) return; toast('Importing…'); try { const r = await importSamples([...imp.files]); close(); showReport('Import finished',r.lines,r.errs); } catch(e){ showErr('Import failed: ' + e.message); } };
+  const ib = h('button','play','Import files / zip…'); ib.onclick = () => imp.click(); const cb = h('button',null,'Close'); cb.onclick = close; const bar = h('div','prow'); bar.append(ib,cb);
+  box.append(h('b',null,'Sound packs'),h('span','dim','Stored on this device only. Keep your original zip safe in Files: if Safari clears the app storage you can import it again.'),list,bar,imp); ov.append(box); document.body.append(ov);
 }
 
 /* ---------- wiring ---------- */
