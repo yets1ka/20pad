@@ -176,12 +176,14 @@ input[type=number]{-webkit-user-select:text;user-select:text}
 .sl input{width:100%;accent-color:var(--acc);min-height:34px}
 .sl .v{text-align:right;color:var(--amber)}
 @media(max-width:560px){.sl{grid-template-columns:1fr 56px}.sl label{grid-column:1/3}}
+#padspage .pads{max-width:680px}
+#padspage .pad{min-height:96px}
 #err{display:none;position:fixed;left:8px;right:8px;bottom:150px;background:#400014;border:1px solid var(--hot);border-radius:8px;padding:10px;color:#fff;font-size:12px;z-index:9;-webkit-user-select:text;user-select:text}
 </style>
 </head>
 <body>
 <header><h1>ZOundPad n0u</h1><span class="ver" id="ver"></span><div class="songbox"><span id="songName"></span><div class="sbtns"><button id="songBtn" class="btn-red">Save / Load</button><button id="newSong" class="btn-blue">New Song</button></div></div></header>
-<div id="tabs"><button id="tabI" class="tab on">Instruments</button><button id="tabM" class="tab">Mixer</button><button id="tabF" class="tab">FX</button></div>
+<div id="tabs"><button id="tabI" class="tab on">Instruments</button><button id="tabM" class="tab">Mixer</button><button id="tabF" class="tab">FX</button><button id="tabP" class="tab">Pads</button></div>
 
 <div class="bar">
   <button id="play" class="play">▶ Play</button>
@@ -196,8 +198,8 @@ input[type=number]{-webkit-user-select:text;user-select:text}
 
 <div id="pageI"><div class="add"><button id="addInst" class="btn-pb">+ Instrument</button></div>
 <div id="rack"></div>
-<div class="mach"><div class="mh"><b class="mt">Keyboard</b><span class="dim">plays</span><select id="kbTarget"></select><button class="sm" id="octDn">− Oct</button><span class="lcd" id="octLbl" style="min-width:56px;padding:6px">C3</span><button class="sm" id="octUp">Oct +</button></div><div id="keys"></div></div></div><div id="pageM" style="display:none"><div id="mixer"></div></div><div id="pageF" style="display:none"><div id="fxpage"></div></div>
-<div id="dock"><div class="dtabs"><button id="dtI" class="dtab on">Instruments</button><button id="dtM" class="dtab">Mixer</button><button id="dtF" class="dtab">FX</button></div><div class="nav"><button id="vPrev" class="sm">◀</button><span id="navLbl"></span><button id="vNext" class="sm">▶</button></div><div id="lights"></div><div id="posD"></div><div class="tp"><button id="bPlay" class="tb" title="Play">▶</button><button id="bPause" class="tb" title="Pause">❚❚</button><button id="bStop" class="tb" title="Stop">■</button><button id="bRep" class="tb" title="Repeat">⟲</button><button id="bRec" class="tb" disabled title="Rec MIDI: coming soon">●</button></div><div class="hist"><button id="undo" disabled>↶ Undo</button><button id="redo" disabled>Redo ↷</button></div></div>
+<div class="mach"><div class="mh"><b class="mt">Keyboard</b><span class="dim">plays</span><select id="kbTarget"></select><button class="sm" id="octDn">− Oct</button><span class="lcd" id="octLbl" style="min-width:56px;padding:6px">C3</span><button class="sm" id="octUp">Oct +</button></div><div id="keys"></div></div></div><div id="pageM" style="display:none"><div id="mixer"></div></div><div id="pageF" style="display:none"><div id="fxpage"></div></div><div id="pageP" style="display:none"><div id="padspage"></div></div>
+<div id="dock"><div class="dtabs"><button id="dtI" class="dtab on">Instruments</button><button id="dtM" class="dtab">Mixer</button><button id="dtF" class="dtab">FX</button><button id="dtP" class="dtab">Pads</button></div><div class="nav"><button id="vPrev" class="sm">◀</button><span id="navLbl"></span><button id="vNext" class="sm">▶</button></div><div id="lights"></div><div id="posD"></div><div class="tp"><button id="bPlay" class="tb" title="Play">▶</button><button id="bPause" class="tb" title="Pause">❚❚</button><button id="bStop" class="tb" title="Stop">■</button><button id="bRep" class="tb" title="Repeat">⟲</button><button id="bRec" class="tb" disabled title="Rec MIDI: coming soon">●</button></div><div class="hist"><button id="undo" disabled>↶ Undo</button><button id="redo" disabled>Redo ↷</button></div></div>
 <div id="toast"></div>
 <div id="err"></div>
 
@@ -205,7 +207,7 @@ input[type=number]{-webkit-user-select:text;user-select:text}
 /* ZOundPad n0u
    Engine: lookahead scheduler (audio clock), per-machine channel strip -> master -> compressor.
    Drum voices are synthesized here (no samples, no third-party code). */
-const VERSION = 'v1.30';
+const VERSION = 'v1.33';
 const $ = s => document.querySelector(s);
 function showErr(m){ const b = $('#err'); b.textContent = '⚠ ' + m; b.style.display = 'block'; }
 window.addEventListener('error', e => showErr(e.message + ' (line ' + (e.lineno||'?') + ')'));
@@ -314,8 +316,7 @@ const V = {
 };
 function trigger(m,key,vel,t){
   ensureOut(m);
-  const buf = BUF[m.kit + key];
-  if (!buf){ V[key](m.kit,t,vel*m.vv[key],m.out,m); return; }
+  let buf; if (m.kit === 'my'){ buf = (KITS[m.kitName] || {})[key]; if (!buf) return; } else { buf = BUF[m.kit + key]; if (!buf){ V[key](m.kit,t,vel*m.vv[key],m.out,m); return; } }
   const src = ctx.createBufferSource(), g = gn(vel*m.vv[key]);
   if (key === 'chh' || key === 'ohh'){ if (m.oh){ m.oh.gain.setTargetAtTime(0,t,0.01); m.oh = null; } if (key === 'ohh') m.oh = g; }
   src.buffer = buf; link(src,g,m.out); src.start(t);
@@ -334,6 +335,7 @@ function scheduleStep(t){
     const nn = sec[y.id]; if (!nn || y.mute) return;
     nn.forEach(n => { if (n.s === S.step){ const d = n.l*stepDur()*0.98, v = n.a ? 1 : 0.7; if (y.kind === 'chord') chordEvents(y,n.p,n.l).forEach(ev => ev.notes.forEach(q => synthNote(y,q,t+ev.at*stepDur(),ev.len*stepDur()*0.98,v*1.3*ev.v))); else synthNote(y,n.p,t,d,v); } });
   });
+  S.synths.forEach(y => { if (y.kind === 'audio') audioTick(y,t); });
   queue.push({ step:S.step, section:S.section, t }); if (queue.length > 64) queue.shift();
   if (++S.step >= STEPS){ S.step = 0; S.section = nextSection(); }
 }
@@ -353,7 +355,7 @@ function syncTransport(){
 }
 function play(){
   initAudio(); if (S.playing) return;
-  const pend = S.synths.filter(y => y.smp && !PACKS[y.smp]).map(y => ensurePack(y.smp));
+  const pend = S.synths.filter(y => (y.smp && !PACKS[y.smp]) || (y.kind === 'audio' && !AUDIO[y.aud])).map(y => y.kind === 'audio' ? ensureAudio(y.aud) : ensurePack(y.smp)).concat(S.machines.filter(m => m.kit === 'my' && !KITS[m.kitName]).map(m => ensureKit(m.kitName)));
   if (pend.length && !S.loadingPacks){ S.loadingPacks = true; toast('Loading sound packs…'); Promise.all(pend).then(() => { S.loadingPacks = false; play(); }); return; }
   if (S.paused && S.shown){ S.section = S.shown.section; S.step = S.shown.step; } else { S.section = S.view; S.step = 0; }
   S.paused = false; S.playing = true; nextT = ctx.currentTime + 0.06;
@@ -361,10 +363,10 @@ function play(){
 }
 function pause(){
   if (!S.playing) return;
-  clearInterval(timer); S.playing = false; S.paused = true; queue = []; syncTransport();
+  clearInterval(timer); S.playing = false; S.paused = true; queue = []; stopAudioAll(); syncTransport();
 }
 function stop(){
-  clearInterval(timer); S.playing = false; S.paused = false; S.shown = null; queue = [];
+  clearInterval(timer); S.playing = false; S.paused = false; S.shown = null; queue = []; stopAudioAll();
   setPlayhead(-1); lightAt(-1); setPos(S.view+1,0); $('#pos').textContent = 'stopped'; syncTransport();
 }
 function togglePlay(){ if (S.playing) stop(); else play(); }
@@ -404,8 +406,8 @@ function addMachine(kit){
 const H = { undo:[], redo:[], max:5 };
 function snap(){
   return JSON.stringify({ sections:S.sections, view:S.view, nextId:S.nextId, count:S.count, mfx:fxData(S.mx),
-    synths:S.synths.map(y => Object.assign({},y,{ out:undefined, cells:undefined, led:undefined, cnt:undefined, upd:undefined, sel:undefined, selBtn:undefined, selCnt:undefined, an:undefined, solo:undefined, wfx:undefined, fx:fxData(y) })),
-    machines:S.machines.map(m => ({ id:m.id, kit:m.kit, n:m.n, vol:m.vol, mute:m.mute, vv:m.vv, label:m.label, color:m.color, fx:fxData(m) })) });
+    synths:S.synths.map(y => Object.assign({},y,{ out:undefined, cells:undefined, led:undefined, cnt:undefined, upd:undefined, sel:undefined, selBtn:undefined, selCnt:undefined, an:undefined, solo:undefined, wfx:undefined, aLive:undefined, fx:fxData(y) })),
+    machines:S.machines.map(m => ({ id:m.id, kit:m.kit, n:m.n, vol:m.vol, mute:m.mute, vv:m.vv, label:m.label, color:m.color, kitName:m.kitName, fx:fxData(m) })) });
 }
 function commit(){ H.undo.push(snap()); if (H.undo.length > H.max) H.undo.shift(); H.redo = []; syncHist(); S.dirty = true; showName(); }
 function restore(str){
@@ -551,7 +553,7 @@ function render(){
     const box = h('div','mach'), hd = h('div','mh');
     m.led = h('span','led');
     const tg = h('button','sm vis',m.collapsed ? '▸ Show' : '▾ Hide'); tg.onclick = () => { m.collapsed = !m.collapsed; render(); };
-    hd.append(tg,m.led,titleEl(m,'TR-' + m.kit + ' #' + m.n));
+    hd.append(tg,m.led,titleEl(m,trName(m)));
     const mute = h('button','sm' + (m.mute?' red':''),'Mute');
     mute.onclick = () => { m.mute = !m.mute; mute.classList.toggle('red',m.mute); applyGains(); };
     const clr = h('button','sm','Clear');
@@ -565,7 +567,7 @@ function render(){
     const ld = h('button','sm','Load preset'); ld.onclick = () => openLoad(m);
     const del = h('button','sm','Remove');
     del.onclick = () => { commit(); if (m.out) m.out.disconnect(); if (m.fd) m.fd.disconnect(); fxl(m).forEach(disposeFx); S.machines = S.machines.filter(x => x!==m); S.sections.forEach(s => delete s[m.id]); render(); };
-    hd.append(mute,clr,...rb,sv,ld,del,h('span','dim','Vol'),range(0,1.5,m.vol,v => { m.vol = v; applyGains(); }));
+    hd.append(mute,clr,...(m.kit === 'my' ? [kitBtn(m)] : []),...rb,sv,ld,del,h('span','dim','Vol'),range(0,1.5,m.vol,v => { m.vol = v; applyGains(); }));
     box.append(hd);
     if (!m.sel || m.selView !== S.view){ m.sel = new Set(); m.selView = S.view; m.anchor = null; }
     const ss = { mode:null };
@@ -596,8 +598,8 @@ function render(){
     });
     rack.append(box);
   });
-  S.synths.forEach(y => synthPanel(rack,y)); fillTargets();
-  ph = []; refreshSections(); if (S.tab === 'M') buildMixer(); else if (S.tab === 'F') buildFxPage();
+  S.synths.forEach(y => y.kind === 'audio' ? audioPanel(rack,y) : synthPanel(rack,y)); fillTargets();
+  ph = []; refreshSections(); if (S.tab === 'M') buildMixer(); else if (S.tab === 'F') buildFxPage(); else if (S.tab === 'P') buildPadsPage();
 }
 
 /* ---------- synth engine ---------- */
@@ -614,7 +616,7 @@ const PRE = {
   gtr4:{ name:'E-Guitar Jazz', wave:'sawtooth', det:0, cut:2500, a:0.003, d:0.3, sus:1, r:0.35, fe:0, len:4, sub:0, center:52, gtr:{ id:'j', br:0.15, damp:0.998, sat:0, hp:50, pk:null } },
   gtr5:{ name:'E-Guitar Twang', wave:'sawtooth', det:0, cut:9000, a:0.002, d:0.3, sus:1, r:0.25, fe:0, len:4, sub:0, center:52, gtr:{ id:'t', br:0.8, damp:0.996, sat:0, hp:120, pk:[2500,5,1.2] } }
 };
-const PLO = 24, PHI = 72, NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const PLO = 24, PHI = 95, NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const noteName = p => NAMES[p%12] + (Math.floor(p/12)-1);
 function addSynth(pk){
   const y = Object.assign({ id:S.nextId++, n:(S.count[pk] = (S.count[pk]||0)+1), preset:pk, vol:0.8, mute:false, out:null, cells:{} }, PRE[pk]);
@@ -716,7 +718,7 @@ function synthPanel(rack,y){
   const clr = h('button','sm','Clear'); clr.onclick = () => { commit(); S.sections[S.view][y.id].length = 0; paintRoll(y); y.upd(); };
   const del = h('button','sm','Remove');
   del.onclick = () => { commit(); if (y.out) y.out.disconnect(); if (y.fd) y.fd.disconnect(); fxl(y).forEach(disposeFx); S.synths = S.synths.filter(x => x!==y); S.sections.forEach(sec => delete sec[y.id]); render(); };
-  hd.append(y.led,titleEl(y,y.pw ? 'Power Chord #' + y.n : y.kind === 'chord' ? 'Easy Chord #' + y.n : 'Synth #' + y.n + ' · ' + y.name),y.cnt,tg,ps,ws,mute,clr,del); box.append(hd);
+  hd.append(y.led,titleEl(y,y.kind === 'audio' ? 'Audio #' + y.n + ' · ' + y.name : y.pw ? 'Power Chord #' + y.n : y.kind === 'chord' ? 'Easy Chord #' + y.n : 'Synth #' + y.n + ' · ' + y.name),y.cnt,tg,ps,ws,mute,clr,del); box.append(hd);
   const sl = h('div','mh');
   const add = (lab,min,max,val,fn) => sl.append(h('span','dim',lab),range(min,max,val,fn));
   add('Cutoff',0,1,Math.log(y.cut/150)/Math.log(60),v => { y.cut = 150*Math.pow(60,v); });
@@ -768,7 +770,7 @@ function synthPanel(rack,y){
 }
 function fillTargets(){
   const s = $('#kbTarget'), cur = s.value; s.innerHTML = '';
-  S.synths.forEach(y => { const o = h('option',null,y.label || (y.name + ' #' + y.n)); o.value = y.id; s.append(o); });
+  S.synths.filter(y => y.kind !== 'audio').forEach(y => { const o = h('option',null,y.label || (y.name + ' #' + y.n)); o.value = y.id; s.append(o); });
   if (!S.synths.length){ const o = h('option',null,'(add a synth)'); o.value = ''; s.append(o); }
   if ([...s.options].some(o => o.value === cur)) s.value = cur;
 }
@@ -869,7 +871,8 @@ function loadSong(o){
   H.undo = []; H.redo = []; S.clip = null; S.cb = null; $('#pasteSec').disabled = true; $('#clipInfo').textContent = 'nothing copied';
   if (ctx) S.machines.concat(S.synths).forEach(ensureOut);
   if (ctx) rebuildFx(S.mx);
-  S.synths.forEach(y => { if (y.smp) ensurePack(y.smp); });
+  S.synths.forEach(y => { if (y.smp) ensurePack(y.smp); if (y.kind === 'audio') ensureAudio(y.aud); });
+  S.machines.forEach(m => { if (m.kit === 'my') ensureKit(m.kitName); });
   S.name = (o.name && o.name !== 'autosave') ? o.name : 'Untitled Song'; S.dirty = !!o.dirty; showName();
   render(); syncHist();
 }
@@ -993,12 +996,12 @@ function openInstMenu(){
     items.forEach(([lab,fn]) => { const b = h('button',null,lab); b.onclick = () => { commit(); fn(); render(); close(); }; g.append(b); });
     box.append(g);
   };
-  grp('Drums',[['TR-808',() => addMachine('808')],['TR-909',() => addMachine('909')]]);
+  grp('Drums',[['TR-808',() => addMachine('808')],['TR-909',() => addMachine('909')],['My Drum',() => addMyDrum()]]);
   grp('Synths',[['E-Guitar',() => addSynth('gtr1')],['Lead',() => addSynth('lead')],['Bass',() => addSynth('bass')],['Pad',() => addSynth('pad')],['E-Piano',() => addSynth('keys')],['NES Pulse',() => addSynth('nesp')]]);
   grp('Chords',[['Easy Chord',() => addChord()],['Power Chord',() => addPower()]]);
   box.append(h('span','dim','Samples (your own sounds)')); const g2 = h('div','prow'); box.append(g2);
   const sp = h('button',null,'Sound packs / Import…'); sp.onclick = () => { close(); openPacks(); }; g2.append(sp);
-  packList().then(list => list.forEach(r => { const b = h('button',null,r.name); b.onclick = () => { commit(); addSample(r.name); render(); close(); }; g2.append(b); }));
+  packList().then(list => list.filter(r => !r.audio && !r.kit && !r.pad).forEach(r => { const b = h('button',null,r.name); b.onclick = () => { commit(); addSample(r.name); render(); close(); }; g2.append(b); }));
   const cb = h('button',null,'Close'); cb.onclick = close; box.append(cb); ov.append(box); document.body.append(ov);
 }
 
@@ -1133,17 +1136,24 @@ function wheel(label,init,spring,fn){
 /* ---------- new song / section picker ---------- */
 const PREV_KEY = 'n0u.prev';
 const PASTELS = ['#ffb3ba','#ffd1b3','#ffe9b3','#fdfdb3','#e0f5b3','#baf5b3','#b3f5d6','#b3f5f0','#b3e5ff','#b3c6ff','#c9b3ff','#e6b3ff','#ffb3f0','#ffb3d1','#d9d9d9','#f5f0e6','#ff8a8a','#ffa96b','#ffd16b','#f2f26b','#bce36b','#7fe36b','#6be3b0','#6be3df','#6bc7ff','#6b8cff','#a46bff','#d46bff','#ff6bdf','#ff6b9e','#9a9a9a','#e8c9a0'];
+function pickTemplate(cb){
+  const ov = h('div','ov'), box = h('div','modal'), close = () => ov.remove(); ov.onclick = e => { if (e.target === ov) close(); };
+  box.append(h('b',null,'New song'),h('span','dim','Start empty, or from a ready-made groove you can change.'));
+  [[null,'Empty (909 drums + Bass)'],['disco','Disco · 118 BPM'],['house','Tech House · 126 BPM'],['techno','Techno · 132 BPM']].forEach(([k,lab]) => { const b = h('button',k ? null : 'play',lab); b.onclick = () => { close(); cb(k); }; box.append(b); });
+  const cn = h('button',null,'Cancel'); cn.onclick = close; box.append(cn); ov.append(box); document.body.append(ov);
+}
 function newSongFlow(){
-  const fresh = () => {
+  const fresh = key => {
     jSet(PREV_KEY,[autoData()]);
-    loadSong({ type:'song', sections:[{}], machines:[], synths:[] }); addMachine('909'); addSynth('bass');
+    if (key) buildTemplate(key); else { loadSong({ type:'song', sections:[{}], machines:[], synths:[] }); addMachine('909'); addSynth('bass'); }
     S.dirty = false; showName(); render(); toast('New song');
   };
-  if (!S.dirty){ fresh(); return; }
+  const go = () => pickTemplate(fresh);
+  if (!S.dirty){ go(); return; }
   const ov = h('div','ov'), box = h('div','modal'), close = () => ov.remove();
   box.append(h('b',null,'Save the current song first?'),h('span','dim','"' + S.name + '" has changes that are not saved.'));
   const a = h('button','play','Save first'), b = h('button',null,"Don't save"), c = h('button',null,'Cancel'), bar = h('div','prow');
-  a.onclick = () => { close(); openSongs(fresh); }; b.onclick = () => { close(); fresh(); }; c.onclick = close;
+  a.onclick = () => { close(); openSongs(go); }; b.onclick = () => { close(); go(); }; c.onclick = close;
   bar.append(a,b,c); box.append(bar); ov.append(box); document.body.append(ov);
 }
 function openSecPicker(){
@@ -1246,7 +1256,7 @@ function fader(get,set,max){
 }
 function buildMixer(){
   const box = $('#mixer'); box.innerHTML = ''; mixCh = [];
-  const chans = S.machines.map(m => ({ x:m, name:'TR-' + m.kit + ' #' + m.n })).concat(S.synths.map(y => ({ x:y, name:y.pw ? 'Power Chord #' + y.n : y.kind === 'chord' ? 'Easy Chord #' + y.n : 'Synth #' + y.n + ' · ' + y.name })));
+  const chans = S.machines.map(m => ({ x:m, name:trName(m) })).concat(S.synths.map(y => ({ x:y, name:y.kind === 'audio' ? 'Audio #' + y.n + ' · ' + y.name : y.pw ? 'Power Chord #' + y.n : y.kind === 'chord' ? 'Easy Chord #' + y.n : 'Synth #' + y.n + ' · ' + y.name })));
   const mch = h('div','mch master'), mdb = h('div','mdb','');
   const mup = () => { mdb.textContent = toDb(S.mv) + ' dB'; };
   const mf = fader(() => S.mv,v => { S.mv = v; $('#mv').value = Math.min(1,v); if (master) setGain(master,v); mup(); },1); mup();
@@ -1276,11 +1286,11 @@ function updMeters(){
 }
 function setTab(t){
   S.scr = S.scr || {}; S.scr[S.tab] = window.scrollY || 0; S.tab = t;
-  [['I','pageI','tabI','dtI'],['M','pageM','tabM','dtM'],['F','pageF','tabF','dtF']].forEach(([k,p,b,d]) => { $('#' + p).style.display = t === k ? '' : 'none'; $('#' + b).classList.toggle('on',t === k); $('#' + d).classList.toggle('on',t === k); });
-  if (t === 'M') buildMixer(); else if (t === 'F') buildFxPage(); else render();
+  [['I','pageI','tabI','dtI'],['M','pageM','tabM','dtM'],['F','pageF','tabF','dtF'],['P','pageP','tabP','dtP']].forEach(([k,p,b,d]) => { $('#' + p).style.display = t === k ? '' : 'none'; $('#' + b).classList.toggle('on',t === k); $('#' + d).classList.toggle('on',t === k); });
+  if (t === 'M') buildMixer(); else if (t === 'F') buildFxPage(); else if (t === 'P'){ loadPads(); buildPadsPage(); } else render();
   window.scrollTo(0,S.scr[t] || 0);
 }
-$('#tabI').onclick = () => setTab('I'); $('#tabM').onclick = () => setTab('M'); $('#tabF').onclick = () => setTab('F'); $('#dtI').onclick = () => setTab('I'); $('#dtM').onclick = () => setTab('M'); $('#dtF').onclick = () => setTab('F');
+$('#tabI').onclick = () => setTab('I'); $('#tabM').onclick = () => setTab('M'); $('#tabF').onclick = () => setTab('F'); $('#dtI').onclick = () => setTab('I'); $('#dtM').onclick = () => setTab('M'); $('#dtF').onclick = () => setTab('F'); $('#tabP').onclick = () => setTab('P'); $('#dtP').onclick = () => setTab('P');
 
 /* ---------- FX rack ---------- */
 S.mx = { fx:[], id:'master' }; S.fxTarget = 'master'; S.fxSel = -1;
@@ -1334,7 +1344,7 @@ const SYNCS = ['Free','1/4','1/8','1/8.','1/16'], MODES = ['LP','HP','BP'];
 const fxl = x => Array.isArray(x.fx) ? x.fx : (x.fx = []);
 const fxData = x => fxl(x).map(f => ({ type:f.type, on:f.on, p:Object.assign({},f.p) }));
 const fxDefaults = type => Object.fromEntries(FXD[type].P.map(q => [q[0],q[4]]));
-const instName = x => x.kit ? 'TR-' + x.kit + ' #' + x.n : (x.pw ? 'Power Chord #' + x.n : x.kind === 'chord' ? 'Easy Chord #' + x.n : 'Synth #' + x.n + ' · ' + x.name);
+const instName = x => x.kit ? trName(x) : (x.kind === 'audio' ? 'Audio #' + x.n + ' · ' + x.name : x.pw ? 'Power Chord #' + x.n : x.kind === 'chord' ? 'Easy Chord #' + x.n : 'Synth #' + x.n + ' · ' + x.name);
 function irBuf(c,sec){
   const len = Math.max(1,Math.floor(c.sampleRate*sec)), b = c.createBuffer(2,len,c.sampleRate);
   for (let ch=0;ch<2;ch++){ const d = b.getChannelData(ch); for (let n=0;n<len;n++) d[n] = (Math.random()*2-1)*Math.pow(1-n/len,2.5); }
@@ -1719,9 +1729,20 @@ function showReport(title,lines,errs){
 }
 async function openPacks(){
   const ov = h('div','ov'), box = h('div','modal'), close = () => ov.remove(), list = h('div','plist'); ov.onclick = e => { if (e.target === ov) close(); };
-  const recs = await packList();
+  const recs = (await packList()).filter(r => !r.pad);
   if (!recs.length) list.append(h('div','dim','No sound packs yet. Import audio files (or a zip) named like Bass_C1.wav, Bass_D#1.wav …'));
   recs.forEach(r => {
+    if (r.kit){
+      const row = h('div','prow'), info = h('div','pl','🥁 ' + r.name.replace(/^kit:/,'') + '  ·  drum kit  ·  ' + Object.keys(r.voices).length + ' of 10 sounds'); info.style.padding = '10px';
+      const del = h('button','sm','Delete'); del.onclick = async () => { if (confirm('Delete this drum kit from this device? Keep your original files.')){ await packDel(r.name); delete KITS[r.name.replace(/^kit:/,'')]; close(); openPacks(); } };
+      row.append(info,del); list.append(row); return;
+    }
+    if (r.audio){
+      const row = h('div','prow'), info = h('div','pl','♪ ' + r.name.replace(/^audio:/,'') + '  ·  audio track  ·  ' + (r.bytes.byteLength/1048576).toFixed(1) + ' MB'); info.style.padding = '10px';
+      const use = h('button','sm','Add track'); use.onclick = () => { commit(); addAudio(r.name); render(); close(); };
+      const del = h('button','sm','Delete'); del.onclick = async () => { if (confirm('Delete this audio file from this device? Keep your original.')){ await packDel(r.name); delete AUDIO[r.name]; close(); openPacks(); } };
+      row.append(info,use,del); list.append(row); return;
+    }
     const mb = r.notes.reduce((n,x) => n + x.bytes.byteLength,0)/1048576, lo = r.notes[0].label, hi = r.notes[r.notes.length-1].label;
     const row = h('div','prow'), info = h('div','pl',r.name + '  ·  ' + r.notes.length + ' notes  ·  ' + lo + ' to ' + hi + '  ·  ' + mb.toFixed(1) + ' MB'); info.style.padding = '10px';
     const use = h('button','sm','Add instrument'); use.onclick = () => { commit(); addSample(r.name); render(); close(); };
@@ -1730,8 +1751,178 @@ async function openPacks(){
   });
   const imp = document.createElement('input'); imp.type = 'file'; imp.multiple = true; imp.accept = '.zip,.wav,.mp3,.m4a,.aif,.aiff,.ogg,.flac,audio/*,application/zip'; imp.style.display = 'none';
   imp.onchange = async () => { if (!imp.files.length) return; toast('Importing…'); try { const r = await importSamples([...imp.files]); close(); showReport('Import finished',r.lines,r.errs); } catch(e){ showErr('Import failed: ' + e.message); } };
-  const ib = h('button','play','Import files / zip…'); ib.onclick = () => imp.click(); const cb = h('button',null,'Close'); cb.onclick = close; const bar = h('div','prow'); bar.append(ib,cb);
-  box.append(h('b',null,'Sound packs'),h('span','dim','Stored on this device only. Keep your original zip safe in Files: if Safari clears the app storage you can import it again.'),list,bar,imp); ov.append(box); document.body.append(ov);
+  const ib = h('button','play','Import files / zip…'); ib.onclick = () => imp.click();
+  const imp2 = document.createElement('input'); imp2.type = 'file'; imp2.multiple = true; imp2.accept = 'audio/*,.wav,.mp3,.m4a,.aif,.aiff'; imp2.style.display = 'none';
+  imp2.onchange = async () => { if (!imp2.files.length) return; toast('Importing audio…'); const r = await importAudio([...imp2.files]); close(); showReport('Audio imported',r.ok.map(n => n + ' (tap Add track in Sound packs)'),r.errs); };
+  const ia = h('button',null,'Import audio track…'); ia.onclick = () => imp2.click(); const cb = h('button',null,'Close'); cb.onclick = close; const bar = h('div','prow'); bar.append(ib,cb);
+  bar.append(ia); box.append(imp2,h('b',null,'Sound packs'),h('span','dim','Stored on this device only. Keep your original zip safe in Files: if Safari clears the app storage you can import it again.'),list,bar,imp); ov.append(box); document.body.append(ov);
+}
+
+/* ---------- audio tracks (imported loops / stems) ---------- */
+const AUDIO = {}, ALOAD = {};
+function ensureAudio(name){
+  if (AUDIO[name]) return Promise.resolve(true); if (ALOAD[name]) return ALOAD[name]; initAudio();
+  return (ALOAD[name] = packGet(name).then(async rec => {
+    if (!rec || !rec.bytes){ toast('Audio file "' + name.replace(/^audio:/,'') + '" is not on this device'); return false; }
+    AUDIO[name] = await decode(rec.bytes.slice(0)); return true;
+  }).catch(() => false).then(v => { delete ALOAD[name]; return v; }));
+}
+async function importAudio(files){
+  initAudio(); const ok = [], errs = [];
+  for (const f of files){
+    try { const ab = await f.arrayBuffer(), key = 'audio:' + f.name.slice(0,60); await decode(ab.slice(0)); await packPut({ name:key, audio:true, bytes:ab, notes:[], created:Date.now() }); delete AUDIO[key]; ok.push(f.name); }
+    catch(e){ errs.push(f.name + ': cannot decode this audio file'); }
+  }
+  return { ok, errs };
+}
+function addAudio(name){
+  const y = addSynth('keys'); S.count.keys--; y.n = (S.count.aud = (S.count.aud || 0) + 1);
+  y.kind = 'audio'; y.aud = name; y.name = name.replace(/^audio:/,'').replace(/\.[^.]+$/,'').slice(0,24); y.preset = ''; y.vol = 0.9; y.aStart = S.view; y.aEvery = 0; y.aBpm = 0; ensureAudio(name); return y;
+}
+function stopAudio(y,t){
+  const l = y.aLive; if (!l) return; y.aLive = null; const tt = t || ctx.currentTime;
+  try { l.g.gain.setValueAtTime(1,tt); l.g.gain.setTargetAtTime(0,tt,0.01); l.src.stop(tt + 0.1); } catch(e){}
+}
+function stopAudioAll(){ if (ctx) S.synths.forEach(y => { if (y.kind === 'audio') stopAudio(y); }); }
+function playAudio(y,t){
+  const buf = AUDIO[y.aud]; if (!buf) return; ensureOut(y); stopAudio(y,t);
+  const src = ctx.createBufferSource(), g = gn(1); src.buffer = buf; src.playbackRate.value = y.aBpm > 0 ? S.bpm/y.aBpm : 1; src.connect(g); g.connect(y.out); src.start(t); y.aLive = { src, g };
+}
+function audioTick(y,t){
+  if (S.step !== 0 || y.mute) return; const i = S.section - (y.aStart || 0); if (i < 0) return;
+  if ((y.aEvery || 0) === 0 ? i !== 0 : i % y.aEvery !== 0) return; playAudio(y,t);
+}
+function audioPanel(rack,y){
+  const box = h('div','mach'), hd = h('div','mh'), buf = AUDIO[y.aud]; y.led = h('span','led'); y.cells = {};
+  const mute = h('button','sm' + (y.mute ? ' red' : ''),'Mute'); mute.onclick = () => { y.mute = !y.mute; mute.classList.toggle('red',y.mute); applyGains(); };
+  const del = h('button','sm','Remove'); del.onclick = () => { commit(); stopAudio(y); if (y.out) y.out.disconnect(); if (y.fd) y.fd.disconnect(); fxl(y).forEach(disposeFx); S.synths = S.synths.filter(x => x !== y); S.sections.forEach(sec => { delete sec[y.id]; }); render(); };
+  hd.append(y.led,titleEl(y,'Audio #' + y.n + ' · ' + y.name),mute,del,h('span','dim','Vol'),range(0,1.5,y.vol,v => { y.vol = v; applyGains(); })); box.append(hd);
+  const r = h('div','mh'), bp = document.createElement('input'); bp.type = 'number'; bp.min = 0; bp.max = 300; bp.placeholder = 'File BPM'; bp.value = y.aBpm || ''; bp.style.width = '90px';
+  bp.onchange = () => { y.aBpm = Math.max(0,parseFloat(bp.value) || 0); render(); };
+  r.append(h('span','dim','Start at section'),selOf(S.sections.map((_,i) => [i,pad3(i+1)]),y.aStart || 0,v => { y.aStart = +v; }),h('span','dim','Play'),
+    selOf([[0,'Once'],[1,'Every section'],[2,'Every 2 sections'],[4,'Every 4 sections'],[8,'Every 8 sections']],y.aEvery || 0,v => { y.aEvery = +v; }),h('span','dim','File BPM (0 = play as is)'),bp); box.append(r);
+  const rate = y.aBpm > 0 ? S.bpm/y.aBpm : 1, secLen = 240/S.bpm;
+  box.append(h('div','dim',buf ? 'Length ≈ ' + (buf.duration/rate/secLen).toFixed(1) + ' sections at ' + S.bpm + ' BPM' + (rate !== 1 ? ' (speed ×' + rate.toFixed(2) + ' — pitch changes too)' : '') : 'Loading the audio file…'));
+  rack.append(box);
+}
+
+/* ---------- template songs ---------- */
+const TPL = {
+  disco:{ name:'Disco', bpm:118, drums:{ kick:[0,4,8,12], clap:[4,12], chh:[0,4,8,12], ohh:[2,6,10,14], rim:[] }, base:33,
+    bass:() => { const a = []; for (let k=0;k<16;k+=2) a.push({ s:k, d:k%4 === 2 ? 12 : 0 }); return a; }, chords:{ steps:[2,6,10,14], len:1, pads:[0,3,6,2,0] } },
+  house:{ name:'Tech House', bpm:126, drums:{ kick:[0,4,8,12], clap:[4,12], chh:[0,4,8,12], ohh:[2,6,10,14], rim:[3,7,11,15] }, base:33,
+    bass:() => [0,3,6,10,12,14].map((k,i) => ({ s:k, d:i === 4 ? 12 : 0 })), chords:{ steps:[3,6,10,14], len:1, pads:[0,5,6,3,0] } },
+  techno:{ name:'Techno', bpm:132, drums:{ kick:[0,4,8,12], clap:[], chh:[2,6,10,14], ohh:[14], rim:[4,12] }, base:33,
+    bass:() => [1,2,3,5,6,7,9,10,11,13,14,15].map(k => ({ s:k, d:k%4 === 3 ? 12 : 0 })), chords:{ steps:[0,8], len:8, pads:[0,0,3,6,0] } }
+};
+function buildTemplate(key){
+  const T = TPL[key]; loadSong({ type:'song', sections:[{}], machines:[], synths:[] });
+  const m = addMachine('909'), b = addSynth('bass'), c = addChord(); c.key = 9; c.mode = 'min'; fillKey(c); c.len = T.chords.len; c.pat = 'stab';
+  const mkSec = () => { const sec = {}; sec[m.id] = emptyPat(); sec[b.id] = []; sec[c.id] = []; return sec; };
+  S.sections = [mkSec(),mkSec(),mkSec(),mkSec(),mkSec()];
+  const drums = (i,names,snareRoll) => { const p = S.sections[i][m.id]; names.forEach(k => { p[k] = P(T.drums[k],k === 'kick' ? [0] : []); }); if (snareRoll) p.snare = P([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]); };
+  const bass = (i,up) => { S.sections[i][b.id] = T.bass().map(n => ({ s:n.s, p:T.base + n.d + (up && n.s > 11 ? 12 : 0), l:1, a:n.s === 0 ? 1 : 0 })); };
+  const chords = (i,pad) => { S.sections[i][c.id] = T.chords.steps.map(s => ({ s, p:pad, l:T.chords.len, a:s === T.chords.steps[0] ? 1 : 0 })); };
+  drums(0,['kick','chh']);
+  drums(1,['kick','clap','chh','ohh','rim']); bass(1,false);
+  drums(2,['kick','clap','chh','ohh','rim']); bass(2,false); chords(2,T.chords.pads[0]);
+  drums(3,['kick','chh'],true); bass(3,false); chords(3,T.chords.pads[1]);
+  drums(4,['kick','clap','chh','ohh','rim']); bass(4,true); chords(4,T.chords.pads[2]);
+  setBpm(T.bpm); S.view = 0; S.name = T.name + ' Template'; S.dirty = false; showName(); render();
+}
+
+/* ---------- My Drum: your own samples on the 10 drum rows ---------- */
+const KITS = {}, KLOAD = {};
+const trName = m => m.kit === 'my' ? 'My Drum #' + m.n : 'TR-' + m.kit + ' #' + m.n;
+const KMATCH = [['ohh',/\b(ohh|open|oh)\b/],['chh',/\b(chh|closed|ch)\b/],['ltom',/\b(ltom|lowtom|low)\b/],['mtom',/\b(mtom|midtom|mid)\b/],['htom',/\b(htom|hitom|hi|high)\b/],['kick',/\b(kick|bd|bassdrum)\b/],['snare',/\b(snare|sd)\b/],['clap',/\b(clap|cp)\b/],['rim',/\b(rim|rimshot|side)\b/],['crash',/\b(crash|cymbal|cy)\b/],['chh',/\bhat\b/],['mtom',/\btom\b/]];
+function matchVoice(fname){ const stem = fname.replace(/\.[^.]+$/,'').toLowerCase().replace(/[^a-z0-9]+/g,' '); for (const [k,re] of KMATCH) if (re.test(stem)) return k; return null; }
+function addMyDrum(){ const m = addMachine('my'); m.kitName = 'My Drum' + (m.n > 1 ? ' ' + m.n : ''); ensureKit(m.kitName); return m; }
+function ensureKit(name){
+  if (KITS[name]) return Promise.resolve(true); if (KLOAD[name]) return KLOAD[name]; initAudio();
+  return (KLOAD[name] = packGet('kit:' + name).then(async rec => {
+    const out = {}; if (rec && rec.voices) for (const k of Object.keys(rec.voices)){ try { out[k] = await decode(rec.voices[k].bytes.slice(0)); } catch(e){} }
+    KITS[name] = out; return Object.keys(out).length > 0;
+  }).catch(() => false).then(v => { delete KLOAD[name]; return v; }));
+}
+async function setKitVoice(m,key,file){
+  initAudio(); const ab = await file.arrayBuffer(), buf = await decode(ab.slice(0)), id = 'kit:' + m.kitName;
+  const rec = (await packGet(id)) || { name:id, kit:true, notes:[], voices:{}, created:Date.now() }; rec.voices[key] = { name:file.name.slice(0,60), bytes:ab }; await packPut(rec);
+  (KITS[m.kitName] = KITS[m.kitName] || {})[key] = buf; return buf;
+}
+async function clearKitVoice(m,key){ const id = 'kit:' + m.kitName, rec = await packGet(id); if (rec && rec.voices[key]){ delete rec.voices[key]; await packPut(rec); } if (KITS[m.kitName]) delete KITS[m.kitName][key]; }
+async function importKitFiles(m,files){
+  const done = [], skipped = [];
+  for (const f of files){ const k = matchVoice(f.name); if (!k){ skipped.push(f.name); continue; } try { await setKitVoice(m,k,f); done.push(k); } catch(e){ skipped.push(f.name + ' (cannot decode)'); } }
+  return { done, skipped };
+}
+const kitBtn = m => { const b = h('button','sm vis','Samples…'); b.onclick = () => openKit(m); return b; };
+async function openKit(m){
+  const ov = h('div','ov'), box = h('div','modal'), close = () => ov.remove(), list = h('div','plist'); ov.onclick = e => { if (e.target === ov) close(); };
+  const rec = await packGet('kit:' + m.kitName), have = (rec && rec.voices) || {};
+  VOICES.forEach(([k,label]) => {
+    const row = h('div','prow'), info = h('div','pl',label + '  ·  ' + (have[k] ? '✓ ' + have[k].name : 'empty')); info.style.padding = '10px';
+    const pick = document.createElement('input'); pick.type = 'file'; pick.accept = 'audio/*,.wav,.mp3,.m4a,.aif,.aiff'; pick.style.display = 'none';
+    pick.onchange = async () => { if (!pick.files.length) return; try { await setKitVoice(m,k,pick.files[0]); toast(label + ' loaded'); } catch(e){ showErr('Cannot use this file: ' + e.message); } close(); openKit(m); };
+    const ch = h('button','sm','Choose file…'); ch.onclick = () => pick.click();
+    const cl = h('button','sm','Clear'); cl.onclick = async () => { await clearKitVoice(m,k); close(); openKit(m); };
+    row.append(info,ch,cl,pick); list.append(row);
+  });
+  const multi = document.createElement('input'); multi.type = 'file'; multi.multiple = true; multi.accept = 'audio/*,.wav,.mp3,.m4a,.aif,.aiff'; multi.style.display = 'none';
+  multi.onchange = async () => { if (!multi.files.length) return; toast('Importing…'); const r = await importKitFiles(m,[...multi.files]); close(); showReport('Kit import',[r.done.length + ' sound(s) assigned to ' + m.kitName],r.skipped.map(x => x + ': could not tell which drum it is. Include kick, snare, clap, rim, hat, open, tom or crash in the file name.')); };
+  const im = h('button','play','Import several files…'); im.onclick = () => multi.click(); const cb = h('button',null,'Close'); cb.onclick = close; const bar = h('div','prow'); bar.append(im,cb);
+  box.append(h('b',null,m.kitName + ' · your drum sounds'),h('span','dim','Choose one file per drum, or import several at once: the app reads the drum from the file name (kick, snare, clap, rim, hat/closed, open, low/mid/hi tom, crash). Stored on this device; keep your originals.'),list,bar,multi); ov.append(box); document.body.append(ov);
+}
+
+/* ---------- Pads: 16 sample pads you play by hand (a global bank, not part of a song) ---------- */
+const PADS = Array.from({ length:16 }, () => ({ name:'', color:'', buf:null })), PB = { ctx:null, bus:null }, padLive = new Map();
+S.padEdit = false; S.padVol = 1; let padsLoaded = false;
+function padBus(){ if (!PB.bus || PB.ctx !== ctx){ PB.ctx = ctx; PB.bus = ctx.createGain(); PB.bus.gain.value = S.padVol; PB.bus.connect(master); } return PB.bus; }
+async function loadPads(){
+  if (padsLoaded) return; padsLoaded = true; initAudio();
+  for (let i=0;i<16;i++){ const r = await packGet('pad:' + i); if (!r) continue; PADS[i].name = r.label || ''; PADS[i].color = r.color || ''; if (r.bytes){ try { PADS[i].buf = await decode(r.bytes.slice(0)); } catch(e){} } }
+  if (S.tab === 'P') buildPadsPage();
+}
+function stopPad(i){ const l = padLive.get(i); if (!l) return; padLive.delete(i); try { l.g.gain.setTargetAtTime(0,ctx.currentTime,0.01); l.src.stop(ctx.currentTime + 0.1); } catch(e){} }
+function stopAllPads(){ if (ctx) [...padLive.keys()].forEach(stopPad); }
+function playPad(i){
+  const p = PADS[i]; if (!p.buf) return; initAudio(); stopPad(i);
+  const src = ctx.createBufferSource(), g = gn(1); src.buffer = p.buf; src.connect(g); g.connect(padBus()); src.start(); padLive.set(i,{ src, g });
+  src.onended = () => { if (padLive.get(i) && padLive.get(i).src === src) padLive.delete(i); };
+}
+async function setPad(i,file,label,color){
+  initAudio(); let rec = (await packGet('pad:' + i)) || {}, bytes = rec.bytes, buf = PADS[i].buf;
+  if (file){ const ab = await file.arrayBuffer(); buf = await decode(ab.slice(0)); bytes = ab; if (!label) label = file.name.replace(/\.[^.]+$/,'').slice(0,14); }
+  label = label || rec.label || ''; await packPut({ name:'pad:' + i, pad:true, notes:[], label, color:color || '', bytes:bytes || null, created:Date.now() });
+  PADS[i] = { name:label, color:color || '', buf:buf || null };
+}
+async function clearPad(i){ stopPad(i); await packDel('pad:' + i); PADS[i] = { name:'', color:'', buf:null }; }
+async function editPadSample(i){
+  const p = PADS[i], ov = h('div','ov'), box = h('div','modal'), close = () => ov.remove(); ov.onclick = e => { if (e.target === ov) close(); };
+  const nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = 14; nm.placeholder = 'Pad name'; nm.value = p.name; let col = p.color || '', picked = null;
+  const info = h('div','dim',p.buf ? 'Sound loaded (' + p.buf.duration.toFixed(1) + ' s)' : 'No sound yet'), file = document.createElement('input'); file.type = 'file'; file.accept = 'audio/*,.wav,.mp3,.m4a,.aif,.aiff'; file.style.display = 'none';
+  file.onchange = () => { if (file.files.length){ picked = file.files[0]; info.textContent = 'Selected: ' + picked.name + ' (press Save)'; } };
+  const add = h('button',null,p.buf ? 'Replace sound…' : 'Add sound…'); add.onclick = () => file.click();
+  const sw = h('div','prow'); ['',...PASTELS].forEach(cc => { const b = h('button','sm',cc ? ' ' : 'none'); b.style.cssText = (cc ? 'background:' + cc + ';' : '') + 'min-width:38px;height:38px;border:3px solid ' + (cc === col ? '#fff' : 'transparent'); b.onclick = () => { col = cc; [...sw.children].forEach(k => { k.style.borderColor = k === b ? '#fff' : 'transparent'; }); }; sw.append(b); });
+  const ok = h('button','play','Save'), del = h('button','orange','Del sound'), cn = h('button',null,'Cancel'), bar = h('div','prow');
+  ok.onclick = async () => { try { await setPad(i,picked,nm.value.trim(),col); close(); buildPadsPage(); } catch(e){ showErr('Cannot use this file: ' + e.message); } };
+  del.onclick = async () => { if (confirm('Remove the sound from pad ' + (i+1) + '?')){ await clearPad(i); close(); buildPadsPage(); } };
+  cn.onclick = close; bar.append(ok,del,cn);
+  box.append(h('b',null,'Pad ' + (i+1)),nm,info,add,h('span','dim','Pad colour'),sw,bar,file); ov.append(box); document.body.append(ov);
+}
+function buildPadsPage(){
+  const page = $('#padspage'); page.innerHTML = '';
+  const bar = h('div','mh'), mode = h('button','sm' + (S.padEdit ? ' sel' : ''),S.padEdit ? 'Edit pads: ON (tap a pad to Add / Del)' : 'Edit pads');
+  mode.onclick = () => { S.padEdit = !S.padEdit; buildPadsPage(); }; const stp = h('button','sm','■ Stop sounds'); stp.onclick = stopAllPads;
+  bar.append(mode,stp,h('span','dim','Volume'),range(0,1.5,S.padVol,v => { S.padVol = v; if (PB.bus && PB.ctx === ctx) setGain(PB.bus,v); })); page.append(bar);
+  page.append(h('div','dim',S.padEdit ? 'Edit mode: tapping a pad does not play it. Turn Edit off to play.' : 'Tap a pad to play its sound. These 16 pads are your own sound bank and stay on this device (not inside song files).'));
+  const grid = h('div','pads');
+  PADS.forEach((p,i) => {
+    const b = h('button','pad' + (p.buf ? '' : ' empty'),null); b.append(h('span',null,p.name || (S.padEdit ? 'Add' : '—')),h('i',null,String(i+1)));
+    if (p.color){ b.classList.add('col'); b.style.setProperty('--pc',p.color); }
+    b.onpointerdown = e => { e.preventDefault(); if (S.padEdit){ editPadSample(i); return; } if (!p.buf) return; playPad(i); b.classList.add('down'); };
+    b.onpointerup = b.onpointercancel = b.onpointerleave = () => b.classList.remove('down'); grid.append(b);
+  });
+  page.append(grid);
 }
 
 /* ---------- wiring ---------- */
