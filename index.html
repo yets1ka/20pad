@@ -176,8 +176,19 @@ input[type=number]{-webkit-user-select:text;user-select:text}
 .sl input{width:100%;accent-color:var(--acc);min-height:34px}
 .sl .v{text-align:right;color:var(--amber)}
 @media(max-width:560px){.sl{grid-template-columns:1fr 56px}.sl label{grid-column:1/3}}
-#padspage .pads{max-width:680px}
+#padspage .pads{max-width:520px;flex:1 1 300px}
+.padwrap{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+.padfx{display:flex;flex-direction:column;gap:6px;width:96px;margin-top:8px}
+.pfx{min-height:44px;font-size:13px}
+.pfx.on{background:var(--acc);color:#001a14;border-color:var(--acc);font-weight:bold}
+.pad.looping{box-shadow:inset 0 0 0 4px var(--amber)}
+.joywrap{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:8px}
+.joy{position:relative;width:150px;height:150px;border-radius:50%;background:radial-gradient(#1b1b22,#0a0a0d);border:2px solid #555;touch-action:none}
+.joy::before{content:"";position:absolute;left:50%;top:8%;bottom:8%;width:1px;background:#333}
+.joy::after{content:"";position:absolute;top:50%;left:8%;right:8%;height:1px;background:#333}
+.joyk{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#FE439D;pointer-events:none;z-index:1}
 #padspage .pad{min-height:96px}
+.keybox{display:inline-flex;align-items:center;justify-content:center;min-width:46px;height:38px;border:1px solid var(--line);border-radius:6px;background:#050507;color:var(--amber);font-weight:bold;font-size:16px}
 #err{display:none;position:fixed;left:8px;right:8px;bottom:150px;background:#400014;border:1px solid var(--hot);border-radius:8px;padding:10px;color:#fff;font-size:12px;z-index:9;-webkit-user-select:text;user-select:text}
 </style>
 </head>
@@ -190,8 +201,9 @@ input[type=number]{-webkit-user-select:text;user-select:text}
   <div class="grp"><label>Tempo (BPM)</label>
     <div class="inline"><button id="bm">−</button><input id="bpm" type="number" min="40" max="240" value="120"><button id="bp">+</button></div></div>
   <div class="grp"><label>Master volume</label><input id="mv" type="range" min="0" max="1" step="0.01" value="0.8"></div>
-  <div class="grp"><label>Editing section</label><div class="inline"><select id="secSel"></select><span class="dim" id="secCount"></span></div></div>
-  <div class="grp"><label>Manage Section</label><div class="inline"><button id="addSec" class="cream" title="New empty section">+ New</button><button id="copySec" class="cream" title="Copy this section to memory">Copy</button><button id="pasteSec" class="cream" title="Paste the copied pattern into the section you are editing" disabled>Paste</button><button id="delSec" class="orange" title="Delete sections">Del</button></div><span class="dim" id="clipInfo">nothing copied</span></div>
+  <div class="grp"><label>Section</label><button id="secBtn" class="cream">001 / 001</button></div>
+  <div style="display:none"><div class="grp"><label>Editing section</label><div class="inline"><select id="secSel"></select><span class="dim" id="secCount"></span></div></div>
+  <div class="grp"><label>Manage Section</label><div class="inline"><button id="addSec" class="cream" title="New empty section">+ New</button><button id="copySec" class="cream" title="Copy this section to memory">Copy</button><button id="pasteSec" class="cream" title="Paste the copied pattern into the section you are editing" disabled>Paste</button><button id="delSec" class="orange" title="Delete sections">Del</button></div><span class="dim" id="clipInfo">nothing copied</span></div></div>
   <div class="grp"><label>Audio</label><button id="audioRst" title="Re-initialize audio output (use after plugging in a speaker)">↻ Reset audio</button></div>
   <div class="grp"><label>Now playing</label><span class="lcd" id="pos">stopped</span></div>
 </div>
@@ -207,7 +219,7 @@ input[type=number]{-webkit-user-select:text;user-select:text}
 /* ZOundPad n0u
    Engine: lookahead scheduler (audio clock), per-machine channel strip -> master -> compressor.
    Drum voices are synthesized here (no samples, no third-party code). */
-const VERSION = 'v1.33';
+const VERSION = 'v1.35';
 const $ = s => document.querySelector(s);
 function showErr(m){ const b = $('#err'); b.textContent = '⚠ ' + m; b.style.display = 'block'; }
 window.addEventListener('error', e => showErr(e.message + ' (line ' + (e.lineno||'?') + ')'));
@@ -544,7 +556,7 @@ function paint(m,k,i){
 function refreshSections(){
   const s = $('#secSel'); s.innerHTML = '';
   S.sections.forEach((_,i) => { const o = h('option',null,String(i+1).padStart(3,'0')); o.value = i; s.append(o); });
-  $('#navLbl').textContent = pad3(S.view+1); s.value = S.view; $('#secCount').textContent = '/ ' + String(S.sections.length).padStart(3,'0');
+  $('#navLbl').textContent = pad3(S.view+1); s.value = S.view; $('#secCount').textContent = '/ ' + String(S.sections.length).padStart(3,'0'); $('#secBtn').textContent = pad3(S.view+1) + ' / ' + pad3(S.sections.length);
 }
 function render(){
   const rack = $('#rack'); rack.innerHTML = '';
@@ -868,7 +880,7 @@ function loadSong(o){
   S.view = Math.min(o.view || 0,S.sections.length-1); S.count = o.count || {};
   S.nextId = o.nextId || Math.max(0,...S.machines.map(m => m.id),...S.synths.map(y => y.id)) + 1;
   setBpm(o.bpm || 120); S.mv = o.mv == null ? 0.8 : o.mv; $('#mv').value = S.mv; if (master) master.gain.value = S.mv;
-  H.undo = []; H.redo = []; S.clip = null; S.cb = null; $('#pasteSec').disabled = true; $('#clipInfo').textContent = 'nothing copied';
+  H.undo = []; H.redo = []; S.clip = null; S.cb = null; S.clipSecs = null; $('#pasteSec').disabled = true; $('#clipInfo').textContent = 'nothing copied';
   if (ctx) S.machines.concat(S.synths).forEach(ensureOut);
   if (ctx) rebuildFx(S.mx);
   S.synths.forEach(y => { if (y.smp) ensurePack(y.smp); if (y.kind === 'audio') ensureAudio(y.aud); });
@@ -1156,17 +1168,31 @@ function newSongFlow(){
   a.onclick = () => { close(); openSongs(go); }; b.onclick = () => { close(); go(); }; c.onclick = close;
   bar.append(a,b,c); box.append(bar); ov.append(box); document.body.append(ov);
 }
-function openSecPicker(){
-  const ov = h('div','ov'), box = h('div','modal wide'), close = () => ov.remove(), g = h('div','secgrid');
-  ov.onclick = e => { if (e.target === ov) close(); };
-  S.sections.forEach((_,i) => {
-    const b = h('button','sm secb' + (i === S.view ? ' cur' : '') + (S.playing && S.shown && i === S.shown.section ? ' now' : ''),pad3(i+1));
-    b.onclick = () => { S.view = i; render(); close(); }; g.append(b);
-  });
-  const cb = h('button',null,'Close'); cb.onclick = close;
-  box.append(h('b',null,'Go to section'),h('span','dim','Yellow = editing · red outline = playing'),g,cb); ov.append(box); document.body.append(ov);
+function copySections(sel){ S.clipSecs = [...sel].sort((a,b) => a - b).map(i => JSON.parse(JSON.stringify(S.sections[i]))); return S.clipSecs.length; }
+function pasteSections(sel){
+  if (!S.clipSecs || !S.clipSecs.length) return 0; commit(); const at = (sel && sel.size ? Math.max(...sel) : S.view) + 1;
+  const ins = S.clipSecs.map(c => { const sec = JSON.parse(JSON.stringify(c)); S.machines.forEach(m => { if (!sec[m.id]) sec[m.id] = emptyPat(); }); S.synths.forEach(y => { if (!sec[y.id]) sec[y.id] = []; }); return sec; });
+  S.sections.splice(at,0,...ins); S.view = at; render(); return ins.length;
 }
-$('#newSong').onclick = newSongFlow; $('#navLbl').onclick = openSecPicker;
+function openSecPicker(){
+  const ov = h('div','ov'), box = h('div','modal wide'), close = () => ov.remove(), sel = new Set(), g = h('div','secgrid'), info = h('div','dim',''); let selMode = false; ov.onclick = e => { if (e.target === ov) close(); };
+  const mb = h('button','sm',''), al = h('button','sm','All'), nw = h('button','sm cream','+ New'), cp = h('button','sm cream','Copy'), ps = h('button','sm cream','Paste'), dl = h('button','sm orange','Del'), cl = h('button','sm','Close'), bar = h('div','prow'), bar2 = h('div','prow');
+  const draw = () => {
+    g.innerHTML = '';
+    S.sections.forEach((_,i) => { const b = h('button','sm secb' + (i === S.view ? ' cur' : '') + (S.playing && S.shown && i === S.shown.section ? ' now' : '') + (sel.has(i) ? ' del' : ''),pad3(i+1)); b.onclick = () => { if (!selMode){ S.view = i; render(); close(); return; } if (sel.has(i)) sel.delete(i); else sel.add(i); draw(); }; g.append(b); });
+    info.textContent = (selMode ? 'Select mode: tap sections, then Copy or Del. Paste inserts the copied sections after the last selected one.' : 'Tap a section to go to it. Turn on Select to copy or delete several at once.') + '   Selected: ' + sel.size + (S.clipSecs ? '   ·   Copied: ' + S.clipSecs.length : '');
+    mb.textContent = selMode ? 'Select: ON' : 'Select'; mb.classList.toggle('sel',selMode); cp.textContent = 'Copy (' + sel.size + ')'; dl.textContent = 'Del (' + sel.size + ')';
+  };
+  mb.onclick = () => { selMode = !selMode; if (!selMode) sel.clear(); draw(); };
+  al.onclick = () => { selMode = true; S.sections.forEach((_,i) => sel.add(i)); draw(); };
+  nw.onclick = () => { newSection(); sel.clear(); draw(); };
+  cp.onclick = () => { if (!sel.size){ toast('Turn on Select and tap the sections first'); return; } toast('Copied ' + copySections(sel) + ' section(s)'); draw(); };
+  ps.onclick = () => { if (!S.clipSecs){ toast('Nothing copied yet'); return; } const n = pasteSections(sel); sel.clear(); toast('Pasted ' + n + ' section(s)'); draw(); };
+  dl.onclick = () => { if (!sel.size){ toast('Turn on Select and tap the sections first'); return; } if (sel.size >= S.sections.length){ toast('Keep at least one section'); return; } if (!confirm('Delete ' + sel.size + ' section(s)? (You can undo.)')) return; deleteSections(sel); sel.clear(); draw(); };
+  cl.onclick = close; bar.append(mb,al,cp,ps); bar2.append(nw,dl,cl); draw();
+  box.append(h('b',null,'Sections'),info,g,bar,bar2); ov.append(box); document.body.append(ov);
+}
+$('#newSong').onclick = newSongFlow; $('#navLbl').onclick = openSecPicker; $('#secBtn').onclick = openSecPicker;
 
 /* ---------- Easy Chord patterns ---------- */
 const PATS = [['stab','Stab'],['pump','Pump'],['oompah','Oom-pah'],['broken','Broken'],['accomp','Accomp'],['rocking','Rocking'],['picking','Picking'],['arp','Arpeggio'],['rarp','Random Arp']];
@@ -1440,7 +1466,7 @@ function rebuildFx(x){
   let prev = x.out; fxl(x).forEach(f => { if (!f.on) return; f.inst = x !== S.mx; const n = fxNodes2(f); prev.connect(n.in); prev = n.out; });
   prev.connect(dst);
 }
-function refreshDelays(){ allInst().concat([S.mx]).forEach(x => fxl(x).forEach(f => { if (f.type === 'delay' && f.rt) f.rt.set('time',f.p.time,f.p); })); }
+function refreshDelays(){ padFxTempo(); allInst().concat([S.mx]).forEach(x => fxl(x).forEach(f => { if (f.type === 'delay' && f.rt) f.rt.set('time',f.p.time,f.p); })); }
 function fmtV(q,v){
   if (q[0] === 'dmode') return D12[v][0]; if (q[0] === 'cmode') return CH6[v][0]; if (q[0] === 'saw') return v ? 'On' : 'Off';
   if (q[0] === 'mode') return MODES[v]; if (q[0] === 'sync') return SYNCS[v]; if (q[0] === 'type') return ['Soft','Hard','Fuzz'][v];
@@ -1733,7 +1759,7 @@ async function openPacks(){
   if (!recs.length) list.append(h('div','dim','No sound packs yet. Import audio files (or a zip) named like Bass_C1.wav, Bass_D#1.wav …'));
   recs.forEach(r => {
     if (r.kit){
-      const row = h('div','prow'), info = h('div','pl','🥁 ' + r.name.replace(/^kit:/,'') + '  ·  drum kit  ·  ' + Object.keys(r.voices).length + ' of 10 sounds'); info.style.padding = '10px';
+      const row = h('div','prow'), info = h('div','pl','🥁 ' + r.name.replace(/^kit:/,'') + '  ·  drum kit  ·  ' + Object.keys(r.voices).length + ' of 10 sounds  ·  ' + (r.lib || []).length + ' in library'); info.style.padding = '10px';
       const del = h('button','sm','Delete'); del.onclick = async () => { if (confirm('Delete this drum kit from this device? Keep your original files.')){ await packDel(r.name); delete KITS[r.name.replace(/^kit:/,'')]; close(); openPacks(); } };
       row.append(info,del); list.append(row); return;
     }
@@ -1831,11 +1857,23 @@ function buildTemplate(key){
   setBpm(T.bpm); S.view = 0; S.name = T.name + ' Template'; S.dirty = false; showName(); render();
 }
 
-/* ---------- My Drum: your own samples on the 10 drum rows ---------- */
+/* ---------- My Drum: your own samples on the 10 drum rows, with a library of extra sounds ---------- */
 const KITS = {}, KLOAD = {};
 const trName = m => m.kit === 'my' ? 'My Drum #' + m.n : 'TR-' + m.kit + ' #' + m.n;
-const KMATCH = [['ohh',/\b(ohh|open|oh)\b/],['chh',/\b(chh|closed|ch)\b/],['ltom',/\b(ltom|lowtom|low)\b/],['mtom',/\b(mtom|midtom|mid)\b/],['htom',/\b(htom|hitom|hi|high)\b/],['kick',/\b(kick|bd|bassdrum)\b/],['snare',/\b(snare|sd)\b/],['clap',/\b(clap|cp)\b/],['rim',/\b(rim|rimshot|side)\b/],['crash',/\b(crash|cymbal|cy)\b/],['chh',/\bhat\b/],['mtom',/\btom\b/]];
-function matchVoice(fname){ const stem = fname.replace(/\.[^.]+$/,'').toLowerCase().replace(/[^a-z0-9]+/g,' '); for (const [k,re] of KMATCH) if (re.test(stem)) return k; return null; }
+const KMATCH = [['ohh',/\b(ohh|open|oh)\b/],['chh',/\b(chh|closed|ch)\b/],['chh',/\bhat\b/],['ltom',/\b(ltom|lowtom|low)\b/],['mtom',/\b(mtom|midtom|mid)\b/],['htom',/\b(htom|hitom|hi|high)\b/],['kick',/\b(kick|bd|bassdrum)\b/],['snare',/\b(snare|sd)\b/],['clap',/\b(clap|cp)\b/],['rim',/\b(rim|rimshot|side)\b/],['crash',/\b(crash|cymbal|cy)\b/],['mtom',/\btom\b/]];
+function matchVoice(fname){
+  const stem = fname.replace(/\.[^.]+$/,'').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/([A-Za-z])(\d)/g,'$1 $2').replace(/(\d)([A-Za-z])/g,'$1 $2').toLowerCase().replace(/[^a-z0-9]+/g,' ');
+  for (const [k,re] of KMATCH) if (re.test(stem)) return k; return null;
+}
+const natSort = (a,b) => a.name.localeCompare(b.name,undefined,{ numeric:true });
+async function expandFiles(files){
+  const out = [];
+  for (const f of files){
+    if (/\.zip$/i.test(f.name)) (await unzip(await f.arrayBuffer())).forEach(e => { const base = e.name.split('/').pop(); if (!base.startsWith('.') && !/__MACOSX/.test(e.name) && AUDIO_EXT.test(base)) out.push({ name:base, bytes:toAB(e.bytes) }); });
+    else if (AUDIO_EXT.test(f.name)) out.push({ name:f.name, bytes:await f.arrayBuffer() });
+  }
+  return out.sort(natSort);
+}
 function addMyDrum(){ const m = addMachine('my'); m.kitName = 'My Drum' + (m.n > 1 ? ' ' + m.n : ''); ensureKit(m.kitName); return m; }
 function ensureKit(name){
   if (KITS[name]) return Promise.resolve(true); if (KLOAD[name]) return KLOAD[name]; initAudio();
@@ -1844,53 +1882,117 @@ function ensureKit(name){
     KITS[name] = out; return Object.keys(out).length > 0;
   }).catch(() => false).then(v => { delete KLOAD[name]; return v; }));
 }
-async function setKitVoice(m,key,file){
-  initAudio(); const ab = await file.arrayBuffer(), buf = await decode(ab.slice(0)), id = 'kit:' + m.kitName;
-  const rec = (await packGet(id)) || { name:id, kit:true, notes:[], voices:{}, created:Date.now() }; rec.voices[key] = { name:file.name.slice(0,60), bytes:ab }; await packPut(rec);
+async function kitRec(name){ const r = (await packGet('kit:' + name)) || { name:'kit:' + name, kit:true, notes:[], voices:{}, created:Date.now() }; r.lib = r.lib || []; return r; }
+const addLib = (rec,name,ab) => { const i = rec.lib.findIndex(x => x.name === name); if (i >= 0) rec.lib[i] = { name, bytes:ab }; else rec.lib.push({ name, bytes:ab }); rec.lib.sort(natSort); };
+async function assignKit(m,key,name,ab){
+  initAudio(); const buf = await decode(ab.slice(0)), rec = await kitRec(m.kitName); rec.voices[key] = { name:name.slice(0,60), bytes:ab }; addLib(rec,name,ab); await packPut(rec);
   (KITS[m.kitName] = KITS[m.kitName] || {})[key] = buf; return buf;
 }
-async function clearKitVoice(m,key){ const id = 'kit:' + m.kitName, rec = await packGet(id); if (rec && rec.voices[key]){ delete rec.voices[key]; await packPut(rec); } if (KITS[m.kitName]) delete KITS[m.kitName][key]; }
+const setKitVoice = async (m,key,file) => assignKit(m,key,file.name,await file.arrayBuffer());
+async function clearKitVoice(m,key){ const rec = await kitRec(m.kitName); if (rec.voices[key]){ delete rec.voices[key]; await packPut(rec); } if (KITS[m.kitName]) delete KITS[m.kitName][key]; }
 async function importKitFiles(m,files){
-  const done = [], skipped = [];
-  for (const f of files){ const k = matchVoice(f.name); if (!k){ skipped.push(f.name); continue; } try { await setKitVoice(m,k,f); done.push(k); } catch(e){ skipped.push(f.name + ' (cannot decode)'); } }
-  return { done, skipped };
+  initAudio(); const items = await expandFiles(files), rec = await kitRec(m.kitName), done = [], skipped = [];
+  for (const it of items){
+    addLib(rec,it.name,it.bytes); const k = matchVoice(it.name);
+    if (k && !rec.voices[k]){ try { const buf = await decode(it.bytes.slice(0)); rec.voices[k] = { name:it.name.slice(0,60), bytes:it.bytes }; (KITS[m.kitName] = KITS[m.kitName] || {})[k] = buf; done.push(k); } catch(e){ skipped.push(it.name); } }
+    else if (!k) skipped.push(it.name);
+  }
+  await packPut(rec); return { done, skipped, added:items.length, lib:rec.lib.length };
 }
+async function previewBytes(ab){ initAudio(); try { const b = await decode(ab.slice(0)), s2 = ctx.createBufferSource(); s2.buffer = b; s2.connect(master); s2.start(); } catch(e){ toast('Cannot play this file'); } }
+function pickLib(title,items,onPick){
+  const ov = h('div','ov'), box = h('div','modal wide'), close = () => ov.remove(), list = h('div','plist'), q = document.createElement('input'); q.type = 'text'; q.placeholder = 'Search by name'; ov.onclick = e => { if (e.target === ov) close(); };
+  const draw = () => {
+    list.innerHTML = ''; const f = q.value.trim().toLowerCase(), shown = items.filter(it => !f || it.name.toLowerCase().includes(f));
+    if (!shown.length) list.append(h('div','dim','Nothing here yet. Import files or a zip first.'));
+    shown.slice(0,200).forEach(it => { const r = h('div','prow'), pv = h('button','sm','▶'), nm = h('button','pl',it.name + (it.kit ? '  ·  ' + it.kit : '')), use = h('button','sm','Use'); pv.onclick = () => previewBytes(it.bytes); nm.onclick = use.onclick = async () => { await onPick(it); close(); }; r.append(pv,nm,use); list.append(r); });
+    if (shown.length > 200) list.append(h('div','dim','Showing 200 of ' + shown.length + ': use the search box.'));
+  };
+  q.oninput = draw; draw(); const cb = h('button',null,'Close'); cb.onclick = close; box.append(h('b',null,title),q,list,cb); ov.append(box); document.body.append(ov);
+}
+async function padLibItems(){ const out = []; (await packList()).filter(r => r.kit).forEach(r => (r.lib || []).forEach(x => out.push({ kit:r.name.replace(/^kit:/,''), name:x.name, bytes:x.bytes }))); return out; }
 const kitBtn = m => { const b = h('button','sm vis','Samples…'); b.onclick = () => openKit(m); return b; };
 async function openKit(m){
-  const ov = h('div','ov'), box = h('div','modal'), close = () => ov.remove(), list = h('div','plist'); ov.onclick = e => { if (e.target === ov) close(); };
-  const rec = await packGet('kit:' + m.kitName), have = (rec && rec.voices) || {};
+  const ov = h('div','ov'), box = h('div','modal wide'), close = () => ov.remove(), list = h('div','plist'); ov.onclick = e => { if (e.target === ov) close(); };
+  const rec = await kitRec(m.kitName), have = rec.voices || {}, again = () => { close(); openKit(m); };
   VOICES.forEach(([k,label]) => {
     const row = h('div','prow'), info = h('div','pl',label + '  ·  ' + (have[k] ? '✓ ' + have[k].name : 'empty')); info.style.padding = '10px';
-    const pick = document.createElement('input'); pick.type = 'file'; pick.accept = 'audio/*,.wav,.mp3,.m4a,.aif,.aiff'; pick.style.display = 'none';
-    pick.onchange = async () => { if (!pick.files.length) return; try { await setKitVoice(m,k,pick.files[0]); toast(label + ' loaded'); } catch(e){ showErr('Cannot use this file: ' + e.message); } close(); openKit(m); };
-    const ch = h('button','sm','Choose file…'); ch.onclick = () => pick.click();
-    const cl = h('button','sm','Clear'); cl.onclick = async () => { await clearKitVoice(m,k); close(); openKit(m); };
-    row.append(info,ch,cl,pick); list.append(row);
+    const pickBtn = h('button','sm','Pick…'); pickBtn.onclick = () => { const items = rec.lib.map(x => ({ name:x.name, bytes:x.bytes })).sort((a,b) => (matchVoice(b.name) === k) - (matchVoice(a.name) === k) || natSort(a,b)); pickLib(label + ': choose a sound from your library',items,async it => { await assignKit(m,k,it.name,it.bytes); toast(label + ' = ' + it.name); again(); }); };
+    const f1 = document.createElement('input'); f1.type = 'file'; f1.accept = 'audio/*,.wav,.mp3,.m4a,.aif,.aiff'; f1.style.display = 'none';
+    f1.onchange = async () => { if (!f1.files.length) return; try { await setKitVoice(m,k,f1.files[0]); toast(label + ' loaded'); } catch(e){ showErr('Cannot use this file: ' + e.message); } again(); };
+    const fb = h('button','sm','File…'); fb.onclick = () => f1.click(); const cl = h('button','sm','Clear'); cl.onclick = async () => { await clearKitVoice(m,k); again(); };
+    row.append(info,pickBtn,fb,cl,f1); list.append(row);
   });
-  const multi = document.createElement('input'); multi.type = 'file'; multi.multiple = true; multi.accept = 'audio/*,.wav,.mp3,.m4a,.aif,.aiff'; multi.style.display = 'none';
-  multi.onchange = async () => { if (!multi.files.length) return; toast('Importing…'); const r = await importKitFiles(m,[...multi.files]); close(); showReport('Kit import',[r.done.length + ' sound(s) assigned to ' + m.kitName],r.skipped.map(x => x + ': could not tell which drum it is. Include kick, snare, clap, rim, hat, open, tom or crash in the file name.')); };
-  const im = h('button','play','Import several files…'); im.onclick = () => multi.click(); const cb = h('button',null,'Close'); cb.onclick = close; const bar = h('div','prow'); bar.append(im,cb);
-  box.append(h('b',null,m.kitName + ' · your drum sounds'),h('span','dim','Choose one file per drum, or import several at once: the app reads the drum from the file name (kick, snare, clap, rim, hat/closed, open, low/mid/hi tom, crash). Stored on this device; keep your originals.'),list,bar,multi); ov.append(box); document.body.append(ov);
+  const multi = document.createElement('input'); multi.type = 'file'; multi.multiple = true; multi.accept = '.zip,.wav,.mp3,.m4a,.aif,.aiff,audio/*,application/zip'; multi.style.display = 'none';
+  multi.onchange = async () => { if (!multi.files.length) return; toast('Importing…'); try { const r = await importKitFiles(m,[...multi.files]); close(); showReport('Kit import',[r.added + ' sound(s) added to the library (' + r.lib + ' in total)',r.done.length + ' assigned to empty rows automatically'],r.skipped.length ? [r.skipped.length + ' file(s) could not be matched to a drum: use Pick… on a row to choose them by hand.'] : []); } catch(e){ showErr('Import failed: ' + e.message); } };
+  const im = h('button','play','Import files / zip…'); im.onclick = () => multi.click(); const cb = h('button',null,'Close'); cb.onclick = close; const bar = h('div','prow'); bar.append(im,cb);
+  box.append(h('b',null,m.kitName + ' · your drum sounds'),h('span','dim','Import a zip or many files (Kick1 … Kick99). The first sound found for each drum fills an empty row; everything stays in the library. Use Pick… to swap any row to another sound. The library is also available to the Pads tab.'),h('span','dim','Library: ' + rec.lib.length + ' sounds'),list,bar,multi); ov.append(box); document.body.append(ov);
 }
 
 /* ---------- Pads: 16 sample pads you play by hand (a global bank, not part of a song) ---------- */
-const PADS = Array.from({ length:16 }, () => ({ name:'', color:'', buf:null })), PB = { ctx:null, bus:null }, padLive = new Map();
-S.padEdit = false; S.padVol = 1; let padsLoaded = false;
-function padBus(){ if (!PB.bus || PB.ctx !== ctx){ PB.ctx = ctx; PB.bus = ctx.createGain(); PB.bus.gain.value = S.padVol; PB.bus.connect(master); } return PB.bus; }
+const PADS = Array.from({ length:16 }, () => ({ name:'', color:'', buf:null })), PB = { ctx:null, bus:null, lp:null, hp:null }, padLive = new Map(), padEls = [];
+var PFX = { on:[], nodes:{} };
+S.padEdit = false; S.padVol = 1; S.padLoop = false; S.padKey = 0; S.padFade = false; S.joyX = 0; S.joyY = 0; let padsLoaded = false;
+const PFXL = [['echo','Echo'],['reverb','Reverb'],['fade','Fade'],['trans','Trans'],['flanger','Flanger'],['lofi','Lo-fi'],['gate','Gate'],['drive','Drive']];
+function padFxBuild(k){
+  const c = ctx, i = gn(1), o = gn(1), stops = [], dry = gn(1), wet = gn(0.5), mixIt = (v,w) => { wet.gain.value = v*(w || 1); dry.gain.value = 1 - v; }, rt = { in:i, out:o, stops };
+  i.connect(dry); dry.connect(o); wet.connect(o);
+  if (k === 'echo'){ const d = c.createDelay(2), fb = gn(0.45), lp = mk('lowpass',5000,0.7); d.delayTime.value = Math.min(1.9,60/S.bpm*0.75); i.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(wet); mixIt(0.5); rt.d = d; }
+  else if (k === 'reverb'){ const cv = c.createConvolver(), dp = mk('lowpass',6500,0.7); cv.buffer = irBuf(c,1.8); i.connect(cv); cv.connect(dp); dp.connect(wet); mixIt(0.4,1.8); }
+  else if (k === 'flanger'){ const d = c.createDelay(0.02), lfo = c.createOscillator(), lg = gn(0.002), fb = gn(0.5); d.delayTime.value = 0.003; lfo.frequency.value = 0.3; lfo.connect(lg); lg.connect(d.delayTime); lfo.start(); stops.push(lfo); i.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); mixIt(0.5); }
+  else if (k === 'lofi'){ const pre = gn(2), sh = c.createWaveShaper(), lp = mk('lowpass',4500,0.7), post = gn(0.5), cv = new Float32Array(1024), st = 16; for (let n=0;n<1024;n++) cv[n] = Math.round((n/512-1)*st)/st; sh.curve = cv; i.connect(pre); pre.connect(sh); sh.connect(lp); lp.connect(post); post.connect(wet); mixIt(1); }
+  else if (k === 'trans'){ const g = gn(0), osc = c.createOscillator(), sh = c.createWaveShaper(), cv = new Float32Array(512); for (let n=0;n<512;n++) cv[n] = n/256 - 1 > 0.5 ? 1 : 0; sh.curve = cv; osc.type = 'sawtooth'; osc.frequency.value = S.bpm/60*4; osc.connect(sh); sh.connect(g.gain); osc.start(); stops.push(osc); i.connect(g); g.connect(wet); mixIt(1); rt.osc = osc; }
+  else if (k === 'gate'){ const g = gn(0.5), osc = c.createOscillator(), sc = gn(0.5); osc.type = 'square'; osc.frequency.value = S.bpm/60*2; osc.connect(sc); sc.connect(g.gain); osc.start(); stops.push(osc); i.connect(g); g.connect(wet); mixIt(1); rt.osc = osc; }
+  else { const pre = gn(6), sh = c.createWaveShaper(), lp = mk('lowpass',6000,0.7), post = gn(0.45), cv = new Float32Array(1024); for (let n=0;n<1024;n++) cv[n] = Math.tanh((n/512-1)*3); sh.curve = cv; sh.oversample = '4x'; i.connect(pre); pre.connect(sh); sh.connect(lp); lp.connect(post); post.connect(wet); mixIt(1); }
+  return rt;
+}
+function padFxRebuild(){
+  if (!ctx || !PB.hp) return; PB.hp.disconnect(); let prev = PB.hp;
+  PFX.on.forEach(k => { if (!PFX.nodes[k]) PFX.nodes[k] = padFxBuild(k); prev.connect(PFX.nodes[k].in); prev = PFX.nodes[k].out; });
+  prev.connect(master);
+}
+function padChain(){
+  if (!PB.bus || PB.ctx !== ctx){ PB.ctx = ctx; PB.bus = gn(S.padVol); PB.lp = mk('lowpass',20000,0.7); PB.hp = mk('highpass',20,0.7); PB.bus.connect(PB.lp); PB.lp.connect(PB.hp); PFX.nodes = {}; padFxRebuild(); padJoy(S.joyX,S.joyY); }
+  return PB.bus;
+}
+function padFxTempo(){ if (!PFX || !ctx) return; const n = PFX.nodes || {}; if (n.echo && n.echo.d) n.echo.d.delayTime.setTargetAtTime(Math.min(1.9,60/S.bpm*0.75),ctx.currentTime,0.03); if (n.gate && n.gate.osc) n.gate.osc.frequency.value = S.bpm/60*2; if (n.trans && n.trans.osc) n.trans.osc.frequency.value = S.bpm/60*4; }
+function padKeyApply(){ if (ctx) padLive.forEach(l => l.src.playbackRate.setTargetAtTime(Math.pow(2,S.padKey/12),ctx.currentTime,0.01)); }
+function padKeyStep(d){ S.padKey = Math.max(-7,Math.min(7,S.padKey + d)); padKeyApply(); }
+function padKeyReset(){ S.padKey = 0; padKeyApply(); }
+function padFxToggle(k){
+  initAudio();
+  if (k === 'fade'){ S.padFade = !S.padFade; return; }
+  const kill = key => { const n = PFX.nodes[key]; if (n){ n.stops.forEach(x => { try { x.stop(); } catch(e){} }); try { n.in.disconnect(); n.out.disconnect(); } catch(e){} delete PFX.nodes[key]; } };
+  const at = PFX.on.indexOf(k);
+  if (at >= 0){ PFX.on.splice(at,1); kill(k); }
+  else { if (PFX.on.length >= 2){ const old = PFX.on.shift(); kill(old); toast('Max 2 effects at once: turned off ' + PFXL.find(x => x[0] === old)[1]); } PFX.on.push(k); }
+  padChain(); padFxRebuild();
+}
+function padJoy(x,y){
+  S.joyX = x; S.joyY = y; if (!ctx) return;
+  if (PB.lp){ const s = 0.5 + (Math.abs(y) < 0.08 ? 0 : y)*0.5, t = ctx.currentTime;
+    if (s < 0.5){ PB.lp.frequency.setTargetAtTime(20000*Math.pow(100/20000,(0.5 - s)/0.5),t,0.02); PB.hp.frequency.setTargetAtTime(20,t,0.02); PB.lp.Q.value = 3; PB.hp.Q.value = 0.7; }
+    else { PB.hp.frequency.setTargetAtTime(20*Math.pow(6000/20,(s - 0.5)/0.5),t,0.02); PB.lp.frequency.setTargetAtTime(20000,t,0.02); PB.hp.Q.value = 3; PB.lp.Q.value = 0.7; } }
+  padLive.forEach(l => { if (l.src.detune) l.src.detune.setTargetAtTime(x*200,ctx.currentTime,0.02); });
+}
 async function loadPads(){
   if (padsLoaded) return; padsLoaded = true; initAudio();
   for (let i=0;i<16;i++){ const r = await packGet('pad:' + i); if (!r) continue; PADS[i].name = r.label || ''; PADS[i].color = r.color || ''; if (r.bytes){ try { PADS[i].buf = await decode(r.bytes.slice(0)); } catch(e){} } }
   if (S.tab === 'P') buildPadsPage();
 }
 function stopPad(i){ const l = padLive.get(i); if (!l) return; padLive.delete(i); try { l.g.gain.setTargetAtTime(0,ctx.currentTime,0.01); l.src.stop(ctx.currentTime + 0.1); } catch(e){} }
-function stopAllPads(){ if (ctx) [...padLive.keys()].forEach(stopPad); }
+function stopAllPads(){ if (ctx) [...padLive.keys()].forEach(stopPad); padLights(); }
+function padLights(){ padEls.forEach((el,i) => { if (el) el.classList.toggle('looping',!!(padLive.get(i) && padLive.get(i).loop)); }); }
 function playPad(i){
-  const p = PADS[i]; if (!p.buf) return; initAudio(); stopPad(i);
-  const src = ctx.createBufferSource(), g = gn(1); src.buffer = p.buf; src.connect(g); g.connect(padBus()); src.start(); padLive.set(i,{ src, g });
-  src.onended = () => { if (padLive.get(i) && padLive.get(i).src === src) padLive.delete(i); };
+  const p = PADS[i]; if (!p.buf) return; initAudio(); const live = padLive.get(i);
+  if (S.padLoop && live && live.loop){ stopPad(i); padLights(); return; }
+  stopPad(i); const src = ctx.createBufferSource(), g = gn(1); src.buffer = p.buf; src.loop = !!S.padLoop; src.playbackRate.value = Math.pow(2,S.padKey/12); if (src.detune) src.detune.value = S.joyX*200;
+  src.connect(g); g.connect(padChain()); src.start(); padLive.set(i,{ src, g, loop:!!S.padLoop });
+  if (S.padFade){ const t0 = ctx.currentTime; if (src.loop){ g.gain.setValueAtTime(1,t0 + 1); g.gain.linearRampToValueAtTime(0.0001,t0 + 5); try { src.stop(t0 + 5.1); } catch(e){} } else { const d = p.buf.duration/src.playbackRate.value; g.gain.setValueAtTime(1,t0 + d*0.55); g.gain.linearRampToValueAtTime(0.0001,t0 + d); } }
+  src.onended = () => { const l = padLive.get(i); if (l && l.src === src){ padLive.delete(i); padLights(); } }; padLights();
 }
 async function setPad(i,file,label,color){
-  initAudio(); let rec = (await packGet('pad:' + i)) || {}, bytes = rec.bytes, buf = PADS[i].buf;
+  initAudio(); const rec = (await packGet('pad:' + i)) || {}; let bytes = rec.bytes, buf = PADS[i].buf;
   if (file){ const ab = await file.arrayBuffer(); buf = await decode(ab.slice(0)); bytes = ab; if (!label) label = file.name.replace(/\.[^.]+$/,'').slice(0,14); }
   label = label || rec.label || ''; await packPut({ name:'pad:' + i, pad:true, notes:[], label, color:color || '', bytes:bytes || null, created:Date.now() });
   PADS[i] = { name:label, color:color || '', buf:buf || null };
@@ -1902,27 +2004,40 @@ async function editPadSample(i){
   const info = h('div','dim',p.buf ? 'Sound loaded (' + p.buf.duration.toFixed(1) + ' s)' : 'No sound yet'), file = document.createElement('input'); file.type = 'file'; file.accept = 'audio/*,.wav,.mp3,.m4a,.aif,.aiff'; file.style.display = 'none';
   file.onchange = () => { if (file.files.length){ picked = file.files[0]; info.textContent = 'Selected: ' + picked.name + ' (press Save)'; } };
   const add = h('button',null,p.buf ? 'Replace sound…' : 'Add sound…'); add.onclick = () => file.click();
+  const lib = h('button',null,'Choose from drum library…'); lib.onclick = async () => pickLib('Drum library (from your My Drum kits)',await padLibItems(),async it => { picked = { name:it.name, arrayBuffer:async () => it.bytes }; info.textContent = 'Selected: ' + it.name + ' (press Save)'; });
   const sw = h('div','prow'); ['',...PASTELS].forEach(cc => { const b = h('button','sm',cc ? ' ' : 'none'); b.style.cssText = (cc ? 'background:' + cc + ';' : '') + 'min-width:38px;height:38px;border:3px solid ' + (cc === col ? '#fff' : 'transparent'); b.onclick = () => { col = cc; [...sw.children].forEach(k => { k.style.borderColor = k === b ? '#fff' : 'transparent'; }); }; sw.append(b); });
   const ok = h('button','play','Save'), del = h('button','orange','Del sound'), cn = h('button',null,'Cancel'), bar = h('div','prow');
   ok.onclick = async () => { try { await setPad(i,picked,nm.value.trim(),col); close(); buildPadsPage(); } catch(e){ showErr('Cannot use this file: ' + e.message); } };
   del.onclick = async () => { if (confirm('Remove the sound from pad ' + (i+1) + '?')){ await clearPad(i); close(); buildPadsPage(); } };
   cn.onclick = close; bar.append(ok,del,cn);
-  box.append(h('b',null,'Pad ' + (i+1)),nm,info,add,h('span','dim','Pad colour'),sw,bar,file); ov.append(box); document.body.append(ov);
+  box.append(h('b',null,'Pad ' + (i+1)),nm,info,add,lib,h('span','dim','Pad colour'),sw,bar,file); ov.append(box); document.body.append(ov);
+}
+function joyEl(){
+  const w = h('div','joywrap'), base = h('div','joy'), knob = h('div','joyk'), R = 75; base.append(knob); w.append(base,h('div','dim','◀ ▶ pitch bend   ▲ high-pass / ▼ low-pass')); let drag = false;
+  const upd = e => { const r = base.getBoundingClientRect(); let dx = (e.clientX - (r.left + r.width/2))/R, dy = ((r.top + r.height/2) - e.clientY)/R; const m = Math.hypot(dx,dy); if (m > 1){ dx /= m; dy /= m; } knob.style.transform = 'translate(' + (dx*R*0.6) + 'px,' + (-dy*R*0.6) + 'px)'; padJoy(dx,dy); };
+  base.onpointerdown = e => { e.preventDefault(); drag = true; base.setPointerCapture(e.pointerId); upd(e); };
+  base.onpointermove = e => { if (drag) upd(e); };
+  base.onpointerup = base.onpointercancel = () => { drag = false; knob.style.transform = 'translate(0,0)'; padJoy(0,0); };
+  return w;
 }
 function buildPadsPage(){
-  const page = $('#padspage'); page.innerHTML = '';
-  const bar = h('div','mh'), mode = h('button','sm' + (S.padEdit ? ' sel' : ''),S.padEdit ? 'Edit pads: ON (tap a pad to Add / Del)' : 'Edit pads');
-  mode.onclick = () => { S.padEdit = !S.padEdit; buildPadsPage(); }; const stp = h('button','sm','■ Stop sounds'); stp.onclick = stopAllPads;
-  bar.append(mode,stp,h('span','dim','Volume'),range(0,1.5,S.padVol,v => { S.padVol = v; if (PB.bus && PB.ctx === ctx) setGain(PB.bus,v); })); page.append(bar);
-  page.append(h('div','dim',S.padEdit ? 'Edit mode: tapping a pad does not play it. Turn Edit off to play.' : 'Tap a pad to play its sound. These 16 pads are your own sound bank and stay on this device (not inside song files).'));
-  const grid = h('div','pads');
+  const page = $('#padspage'); page.innerHTML = ''; padEls.length = 0;
+  const bar = h('div','mh'), mode = h('button','sm' + (S.padEdit ? ' sel' : ''),S.padEdit ? 'Edit pads: ON' : 'Edit pads'); mode.onclick = () => { S.padEdit = !S.padEdit; buildPadsPage(); };
+  const stp = h('button','sm','■ Stop sounds'); stp.onclick = stopAllPads; const lp = h('button','sm' + (S.padLoop ? ' sel' : ''),S.padLoop ? '↻ Loop: ON' : '↻ Loop'); lp.onclick = () => { S.padLoop = !S.padLoop; buildPadsPage(); };
+  const kd = h('button','sm','Key −'), ku = h('button','sm','Key +'), kr = h('button','sm','Reset Key'), kb = h('span','keybox',S.padKey > 0 ? '+' + S.padKey : S.padKey < 0 ? '−' + Math.abs(S.padKey) : '0');
+  kd.onclick = () => { padKeyStep(-1); buildPadsPage(); }; ku.onclick = () => { padKeyStep(1); buildPadsPage(); }; kr.onclick = () => { padKeyReset(); buildPadsPage(); };
+  bar.append(mode,stp,lp,kd,kb,ku,kr,h('span','dim','Volume'),range(0,1.5,S.padVol,v => { S.padVol = v; if (PB.bus && PB.ctx === ctx) setGain(PB.bus,v); })); page.append(bar);
+  page.append(h('div','dim',S.padEdit ? 'Edit mode: tap a pad to Add / Del its sound (pads do not play). Turn Edit off to play.' : (S.padLoop ? 'Loop ON: tap a pad to start its loop, tap again to stop it.' : 'Tap a pad to play. These 16 pads are your own sound bank and stay on this device (not inside song files).')));
+  const wrap = h('div','padwrap'), grid = h('div','pads');
   PADS.forEach((p,i) => {
-    const b = h('button','pad' + (p.buf ? '' : ' empty'),null); b.append(h('span',null,p.name || (S.padEdit ? 'Add' : '—')),h('i',null,String(i+1)));
+    const b = h('button','pad' + (p.buf ? '' : ' empty'),null); b.append(h('span',null,p.name || (S.padEdit ? 'Add' : '—')),h('i',null,String(i+1))); padEls[i] = b;
     if (p.color){ b.classList.add('col'); b.style.setProperty('--pc',p.color); }
     b.onpointerdown = e => { e.preventDefault(); if (S.padEdit){ editPadSample(i); return; } if (!p.buf) return; playPad(i); b.classList.add('down'); };
     b.onpointerup = b.onpointercancel = b.onpointerleave = () => b.classList.remove('down'); grid.append(b);
   });
-  page.append(grid);
+  const fx = h('div','padfx'); fx.append(h('div','dim','FX (max 2)'));
+  PFXL.forEach(([k,lab]) => { const on = k === 'fade' ? !!S.padFade : PFX.on.includes(k), b = h('button','sm pfx' + (on ? ' on' : ''),lab); b.onclick = () => { padFxToggle(k); buildPadsPage(); }; fx.append(b); });
+  wrap.append(grid,fx,joyEl()); page.append(wrap); padLights();
 }
 
 /* ---------- wiring ---------- */
